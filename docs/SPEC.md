@@ -2,6 +2,7 @@
 
 > Source of truth. When the code diverges, change this file first.
 > Status: v1 (frozen) · Date: 2026-11-29 · Owner: danpamine
+> Protected file: changes only in a commit signed by the owner.
 
 ## 1. Why this project exists
 
@@ -246,8 +247,8 @@ check.
 
 ## 4. Architecture and design evidence
 
-- **Style (proposed, to be approved in ADR-001):** hexagonal inside a Cargo
-  workspace.
+- **Style (approved by the owner; recorded in ADR-001):** hexagonal inside
+  a Cargo workspace.
   - `plinth-domain`: packs, manifest, lock, file classes, plan. Pure; no I/O.
   - `plinth-app`: use cases (`new`, `update-check`) and the ports they need
     (pack source, file system).
@@ -337,3 +338,5 @@ check.
   PowerShell runner, the parity test and the Windows milestone. Q5 resolved
   with a permanent health check (R-025) and a rule that no tests is a failure
   (R-026).
+- 2026-11-29: hexagonal Cargo workspace approved by the owner (ADR-001).
+  This file became a protected file.
