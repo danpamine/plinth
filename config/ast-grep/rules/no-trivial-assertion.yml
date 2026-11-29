@@ -1,0 +1,13 @@
+id: no-trivial-assertion
+language: rust
+severity: error
+message: 'An assertion that can never fail proves nothing.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  any:
+    - pattern: assert!(true)
+    - pattern: assert_eq!($X, $X)
+    - pattern: assert_ne!($X, $X)
+    - pattern: assert!($X == $X)

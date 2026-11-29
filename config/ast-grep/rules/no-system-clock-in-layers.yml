@@ -1,0 +1,12 @@
+id: no-system-clock-in-layers
+language: rust
+severity: error
+message: 'No SystemTime/Instant::now() in domain and application. Inject the clock.'
+files:
+  - 'plinth-domain/**'
+  - 'plinth-app/**'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '(^|::)(SystemTime|Instant)::now$'

@@ -1,0 +1,14 @@
+id: todo-needs-issue-reference
+language: rust
+severity: error
+message: 'A TODO or FIXME needs an issue reference such as #123.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  any:
+    - kind: line_comment
+    - kind: block_comment
+  regex: '\b(TODO|FIXME)\b'
+  not:
+    regex: '#[0-9]+'

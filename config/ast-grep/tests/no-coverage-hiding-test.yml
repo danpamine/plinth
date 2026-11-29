@@ -1,0 +1,8 @@
+id: no-coverage-hiding
+valid:
+  - |
+    fn answer() -> u8 { 42 }
+invalid:
+  - |
+    #[coverage(off)]
+    fn answer() -> u8 { 42 }

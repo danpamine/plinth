@@ -1,0 +1,12 @@
+id: no-commented-out-code
+language: rust
+severity: error
+message: 'No commented-out code. Delete it or reference an issue (#123).'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  kind: line_comment
+  regex: '^//[^/!]\s*(let|fn|pub|use|struct|enum|impl|mod|if|for|while|match|return)\b.*[;{}]\s*$'
+  not:
+    regex: '#[0-9]+'

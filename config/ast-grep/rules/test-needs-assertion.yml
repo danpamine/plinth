@@ -1,0 +1,35 @@
+id: test-needs-assertion
+language: rust
+severity: error
+message: 'A test must assert something. should_panic counts.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  kind: function_item
+  follows:
+    kind: attribute_item
+    regex: '^#\[(tokio::|sqlx::)?test(\(.*\))?\]$'
+    stopBy:
+      not:
+        kind: attribute_item
+  not:
+    any:
+      - has:
+          kind: macro_invocation
+          has:
+            field: macro
+            regex: '^(debug_)?assert(_[a-z_]+)?$|^prop_assert(_[a-z_]+)?$|^panic$|^unreachable$'
+          stopBy: end
+      - has:
+          kind: call_expression
+          has:
+            field: function
+            regex: '(^|::)assert[a-z_]*$'
+          stopBy: end
+      - follows:
+          kind: attribute_item
+          regex: '^#\[should_panic'
+          stopBy:
+            not:
+              kind: attribute_item

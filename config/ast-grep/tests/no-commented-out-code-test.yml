@@ -1,0 +1,12 @@
+id: no-commented-out-code
+valid:
+  - |
+    // This explains why the value is 42.
+    fn answer() -> u8 { 42 }
+  - |
+    // TODO(#123): restore when the port exists: fn removed() {}
+    fn answer() -> u8 { 42 }
+invalid:
+  - |
+    // let value = 1;
+    fn answer() -> u8 { 42 }
