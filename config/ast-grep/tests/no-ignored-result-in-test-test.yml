@@ -1,0 +1,14 @@
+id: no-ignored-result-in-test
+valid:
+  - |
+    #[test]
+    fn t() {
+        let value = run();
+        assert!(value.is_ok());
+    }
+invalid:
+  - |
+    #[test]
+    fn t() {
+        let _ = run();
+    }

@@ -1,0 +1,11 @@
+id: no-thread-local
+valid:
+  - |
+    fn run(context: &Context) {
+        use_context(context);
+    }
+invalid:
+  - |
+    thread_local! {
+        static CONTEXT: u32 = 1;
+    }

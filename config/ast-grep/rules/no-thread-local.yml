@@ -1,0 +1,12 @@
+id: no-thread-local
+language: rust
+severity: error
+message: 'No `thread_local!`: pass the context explicitly instead.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  kind: macro_invocation
+  has:
+    field: macro
+    regex: '^thread_local$|::thread_local$'

@@ -1,0 +1,26 @@
+id: no-ignored-result-in-test
+language: rust
+severity: error
+message: 'No `let _ =` in test code: a swallowed `Result` hides a failure. Assert on it or use `?`.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  pattern: let _ = $E;
+  inside:
+    any:
+      - kind: function_item
+        follows:
+          kind: attribute_item
+          regex: '^#\[(tokio::|sqlx::)?test(\(.*\))?\]$'
+          stopBy:
+            not:
+              kind: attribute_item
+      - kind: mod_item
+        follows:
+          kind: attribute_item
+          regex: '^#\[cfg\(test\)\]$'
+          stopBy:
+            not:
+              kind: attribute_item
+    stopBy: end
