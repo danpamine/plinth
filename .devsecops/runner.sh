@@ -34,6 +34,14 @@ case $MODE in
   pre-push | ci)
     engine_add_step self-tests 'Shell self-tests' '' \
       "$SCRIPT_DIR/steps/self-tests.sh"
+    engine_add_step rust-build 'Rust build' '' \
+      "$SCRIPT_DIR/steps/rust-build.sh"
+    engine_add_step rust-format 'Rust format' '' \
+      "$SCRIPT_DIR/steps/rust-format.sh"
+    engine_add_step rust-clippy 'Rust clippy' '' \
+      "$SCRIPT_DIR/steps/rust-clippy.sh"
+    engine_add_step rust-deny 'Rust deny' '' \
+      "$SCRIPT_DIR/steps/rust-deny.sh"
     ;;
 esac
 engine_run
