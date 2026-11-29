@@ -1,0 +1,12 @@
+id: no-coverage-hiding
+language: rust
+severity: error
+message: 'No coverage-hiding attribute. Cover the code or delete it.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  any:
+    - kind: attribute_item
+    - kind: inner_attribute_item
+  regex: '^#!?\[(coverage\b|feature\(.*coverage|cfg(_attr)?\(.*\bcoverage)'

@@ -1,0 +1,13 @@
+id: test-needs-assertion
+valid:
+  - |
+    #[test]
+    fn works() { assert_eq!(1, 1); }
+  - |
+    #[test]
+    #[should_panic]
+    fn panics() { panic!("boom"); }
+invalid:
+  - |
+    #[test]
+    fn does_nothing() { let _ = 1; }

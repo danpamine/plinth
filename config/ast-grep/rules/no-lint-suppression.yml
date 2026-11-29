@@ -1,0 +1,12 @@
+id: no-lint-suppression
+language: rust
+severity: error
+message: 'No lint suppression. Fix the code; the rules never bend.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  any:
+    - kind: attribute_item
+    - kind: inner_attribute_item
+  regex: '^#!?\[(allow\(|expect\(|cfg_attr\(.*\b(allow|expect)\()'

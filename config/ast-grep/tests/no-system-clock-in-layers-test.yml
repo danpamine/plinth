@@ -1,0 +1,8 @@
+id: no-system-clock-in-layers
+valid:
+  - |
+    fn answer() -> u8 { 42 }
+invalid:
+  - |
+    use std::time::SystemTime;
+    fn now() -> SystemTime { SystemTime::now() }

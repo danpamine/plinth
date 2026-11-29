@@ -1,0 +1,9 @@
+id: todo-needs-issue-reference
+valid:
+  - |
+    // TODO(#123): replace with the real port.
+    fn answer() -> u8 { 42 }
+invalid:
+  - |
+    // TODO: replace later.
+    fn answer() -> u8 { 42 }

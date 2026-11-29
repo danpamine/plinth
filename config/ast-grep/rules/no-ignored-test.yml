@@ -1,0 +1,10 @@
+id: no-ignored-test
+language: rust
+severity: error
+message: 'No ignored test. Fix it or delete it.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  kind: attribute_item
+  regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'

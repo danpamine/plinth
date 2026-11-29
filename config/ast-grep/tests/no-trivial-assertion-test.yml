@@ -1,0 +1,9 @@
+id: no-trivial-assertion
+valid:
+  - |
+    #[test]
+    fn works() { assert_eq!(answer(), 42); }
+invalid:
+  - |
+    #[test]
+    fn proves_nothing() { assert!(true); }
