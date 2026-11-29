@@ -1,0 +1,8 @@
+id: no-anyhow-in-layers
+valid:
+  - |
+    #[derive(Debug)]
+    enum DomainError { NotFound }
+invalid:
+  - |
+    use anyhow::Result;

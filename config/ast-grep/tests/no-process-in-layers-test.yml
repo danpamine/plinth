@@ -1,0 +1,11 @@
+id: no-process-in-layers
+valid:
+  - |
+    fn run(runner: &dyn CommandRunner) -> ExitCode {
+        runner.run()
+    }
+invalid:
+  - |
+    fn run() {
+        std::process::Command::new("git").status().expect("run git");
+    }

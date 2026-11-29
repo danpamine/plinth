@@ -1,0 +1,13 @@
+id: no-fs-in-layers
+language: rust
+severity: error
+message: 'No `std::fs` in domain and application: file access belongs in the CLI adapter.'
+files:
+  - 'plinth-domain/**'
+  - 'plinth-app/**'
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: '^std::fs(::.*)?$'
+    - kind: scoped_type_identifier
+      regex: '^std::fs(::.*)?$'

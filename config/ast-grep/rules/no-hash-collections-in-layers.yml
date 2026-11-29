@@ -1,0 +1,13 @@
+id: no-hash-collections-in-layers
+language: rust
+severity: error
+message: 'No `HashMap` or `HashSet` in domain and application: iteration order breaks deterministic output. Use `BTreeMap`, `BTreeSet` or a `Vec`.'
+files:
+  - 'plinth-domain/**'
+  - 'plinth-app/**'
+rule:
+  any:
+    - kind: type_identifier
+      regex: '^(HashMap|HashSet)$'
+    - kind: identifier
+      regex: '^(HashMap|HashSet)$'

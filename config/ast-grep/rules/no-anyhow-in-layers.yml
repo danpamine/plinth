@@ -1,0 +1,17 @@
+id: no-anyhow-in-layers
+language: rust
+severity: error
+message: 'domain and application use typed errors, not `anyhow`.'
+files:
+  - 'plinth-domain/**'
+  - 'plinth-app/**'
+rule:
+  kind: identifier
+  regex: '^anyhow$'
+  inside:
+    any:
+      - kind: scoped_identifier
+      - kind: scoped_type_identifier
+      - kind: use_declaration
+      - kind: scoped_use_list
+    field: path
