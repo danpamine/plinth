@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(./AGENTS.md)",
+      "Edit(./CLAUDE.md)",
+      "Edit(./docs/SPEC.md)",
+      "Edit(./.claude/**)",
+      "Edit(./.opencode/**)",
+      "Edit(./.devsecops/**)",
+      "Edit(./hooks/**)",
+      "Edit(./config/**)",
+      "Edit(./.github/**)",
+      "Edit(./allowed_signers)",
+      "Edit(./rust-toolchain.toml)",
+      "Edit(./deny.toml)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n *)",
+      "Bash(git commit * -n *)",
+      "Bash(git config *core.hooksPath*)",
+      "Bash(git config *core.hookspath*)",
+      "Bash(git -c core.hooksPath=* *)",
+      "Bash(git -c core.hookspath=* *)",
+      "Bash(chmod *hooks/*)",
+      "Bash(rm *hooks/*)",
+      "Bash(mv *hooks/*)"
+    ]
+  }
+}
