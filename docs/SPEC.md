@@ -300,7 +300,12 @@ check.
   denied, `cargo-deny`, zero lint suppression, a pinned toolchain, 100% line
   coverage, and the generic subset of the ast-grep rules from
   `exordium-server` (no commented-out code, TODO needs an issue, no ignored
-  tests, no trivial assertions, injected clock, no secrets in logs).
+  tests, no trivial assertions, injected clock, no secrets in logs, no ignored
+  results or real-time sleeps in tests, no thread RNG or thread-local state in
+  the layers), plus plinth's own purity rules for the domain and application
+  crates (no hash collections, no `anyhow`, no filesystem and no process
+  access). Rules that only fit async code, `axum`, `sqlx`, SQL, `bevy` or the
+  game domain are not ported.
 - **Review plan:** the architecture-auditor role runs at the end of each
   milestone; its report and the owner's verdict go to `docs/reviews/`.
 
@@ -365,3 +370,5 @@ check.
 - 2026-11-29: R-010: in `pre-commit`, steps that work on one kind of file are
   skipped when no staged file is of that kind, in every pack; the secret scan
   reads only the staged content.
+- 2026-11-29: section 4 lists the full ast-grep rule set: the generic rules
+  ported from `exordium-server` and four purity rules of plinth's own.
