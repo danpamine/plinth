@@ -1,0 +1,11 @@
+id: no-thread-rng-in-layers
+valid:
+  - |
+    fn roll(rng: &mut dyn Rng) -> u32 {
+        rng.next()
+    }
+invalid:
+  - |
+    fn roll() -> u32 {
+        rand::thread_rng().next_u32()
+    }

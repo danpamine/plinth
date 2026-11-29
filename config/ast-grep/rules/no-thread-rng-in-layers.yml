@@ -1,0 +1,12 @@
+id: no-thread-rng-in-layers
+language: rust
+severity: error
+message: 'No `thread_rng()` or `rand::random` in domain and application. Inject the generator.'
+files:
+  - 'plinth-domain/**'
+  - 'plinth-app/**'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '(^|::)thread_rng$|^(rand::)?random(::<.*>)?$'

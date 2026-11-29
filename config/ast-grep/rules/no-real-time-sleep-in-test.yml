@@ -1,0 +1,29 @@
+id: no-real-time-sleep-in-test
+language: rust
+severity: error
+message: 'No real waiting in tests (`thread::sleep`, `time::sleep`): inject the clock instead.'
+files:
+  - 'plinth-*/**'
+  - 'crates/**'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '(^|::)(thread::sleep|time::sleep)$'
+  inside:
+    any:
+      - kind: function_item
+        follows:
+          kind: attribute_item
+          regex: '^#\[(tokio::|sqlx::)?test(\(.*\))?\]$'
+          stopBy:
+            not:
+              kind: attribute_item
+      - kind: mod_item
+        follows:
+          kind: attribute_item
+          regex: '^#\[cfg\(test\)\]$'
+          stopBy:
+            not:
+              kind: attribute_item
+    stopBy: end

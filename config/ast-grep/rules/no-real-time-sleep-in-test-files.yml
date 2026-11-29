@@ -1,0 +1,12 @@
+id: no-real-time-sleep-in-test-files
+language: rust
+severity: error
+message: 'No real waiting in the integration tests folder: inject the clock instead.'
+files:
+  - 'plinth-*/tests/**'
+  - 'crates/**/tests/**'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '(^|::)(thread::sleep|time::sleep)$'

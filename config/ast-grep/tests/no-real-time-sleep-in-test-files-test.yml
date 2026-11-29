@@ -1,0 +1,12 @@
+id: no-real-time-sleep-in-test-files
+valid:
+  - |
+    fn t(clock: &Clock) {
+        let now = clock.now();
+        assert_eq!(now, fixed);
+    }
+invalid:
+  - |
+    fn t() {
+        std::thread::sleep(duration);
+    }
