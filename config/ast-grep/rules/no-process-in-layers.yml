@@ -1,0 +1,13 @@
+id: no-process-in-layers
+language: rust
+severity: error
+message: 'No `std::process` in domain and application: processes belong in the CLI adapter.'
+files:
+  - 'plinth-domain/**'
+  - 'plinth-app/**'
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: '^std::process(::.*)?$'
+    - kind: scoped_type_identifier
+      regex: '^std::process(::.*)?$'

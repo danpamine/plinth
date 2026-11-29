@@ -1,0 +1,9 @@
+id: no-hash-collections-in-layers
+valid:
+  - |
+    use std::collections::BTreeMap;
+    struct Pack { files: BTreeMap<String, String> }
+invalid:
+  - |
+    use std::collections::HashMap;
+    struct Pack { files: HashMap<String, String> }

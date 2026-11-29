@@ -1,0 +1,11 @@
+id: no-fs-in-layers
+valid:
+  - |
+    fn read(files: &dyn FileSystem) -> String {
+        files.read("pack.toml")
+    }
+invalid:
+  - |
+    fn read() -> String {
+        std::fs::read_to_string("pack.toml").expect("read pack")
+    }
