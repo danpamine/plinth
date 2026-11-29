@@ -194,5 +194,50 @@ assert_contains 'pre-push scans committed files' "$calls" 'file base.txt=base'
 check 'ci scans the same as pre-push' \
   "$(run_step "$repo" ci secrets)" '0|'
 
+repo=$(new_repo astgrep)
+mkdir -p "$repo/.devsecops/lib" "$repo/config/ast-grep/rules"   "$repo/config/ast-grep/tests" "$repo/plinth-domain/src"
+cp "$root/.devsecops/lib/staged.sh" "$repo/.devsecops/lib/staged.sh"
+cat > "$repo/config/ast-grep/sgconfig.yml" <<'EOF'
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: tests
+EOF
+cat > "$repo/config/ast-grep/rules/no-ignored-test.yml" <<'EOF'
+id: no-ignored-test
+language: rust
+severity: error
+message: 'No ignored tests.'
+files:
+  - 'plinth-*/**'
+rule:
+  kind: attribute_item
+  regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
+EOF
+cat > "$repo/config/ast-grep/tests/no-ignored-test-test.yml" <<'EOF'
+id: no-ignored-test
+valid:
+  - |
+    #[test]
+    fn works() { assert_eq!(1, 1); }
+invalid:
+  - |
+    #[test]
+    #[ignore]
+    fn broken() { assert_eq!(1, 1); }
+EOF
+(cd "$repo" && git add config && git commit -q -m 'add ast-grep config')
+(cd "$repo" && printf '# note\n' > notes.md && git add notes.md)
+check 'astgrep is skipped in pre-commit with only Markdown staged' \
+  "$(run_step "$repo" pre-commit astgrep)" '10|no staged Rust files'
+rc_out=$(run_step "$repo" ci astgrep)
+total=$((total + 1))
+if [[ ${rc_out%%|*} == "0" ]]; then
+  printf '[ OK ] astgrep runs in ci with only Markdown staged\n'
+else
+  printf '[FAIL] astgrep runs in ci with only Markdown staged: got %s\n' "$rc_out"
+  failures=$((failures + 1))
+fi
+
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
