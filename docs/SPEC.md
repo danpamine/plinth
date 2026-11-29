@@ -126,10 +126,15 @@ check.
   of what leaves the machine: self-tests, build, lint, tests, coverage,
   dependency policy and the guard. `ci` runs every step of both modes plus
   the SBOM, the vulnerability scan and the `tools.lock` verification, because
-  local hooks can be skipped or missing.
+  local hooks can be skipped or missing. In `pre-commit`, a step that works on
+  one kind of file is skipped when no staged file is of that kind, in the core
+  pack and in every stack pack; `pre-push` and `ci` never skip for this
+  reason. The secret scan in `pre-commit` reads only the staged content.
 - **Acceptance:** Given a generated project, then `make verify` does not exist
   and the runner rejects a `verify` mode. Given the three modes, then no step
   of `pre-commit` is registered in `pre-push`, and `ci` registers every step.
+  Given only a Markdown file staged, then the Rust format step is skipped in
+  `pre-commit` and runs in `pre-push` and `ci`.
 
 ### R-011 — Commit message hook
 
@@ -357,3 +362,6 @@ check.
   `pre-commit` and `pre-push` (R-023 now names `pre-commit` and `ci`).
   R-012: the guard cannot run in `pre-commit` because a signature needs the
   commit; added a warning-only `post-commit` hook.
+- 2026-11-29: R-010: in `pre-commit`, steps that work on one kind of file are
+  skipped when no staged file is of that kind, in every pack; the secret scan
+  reads only the staged content.
