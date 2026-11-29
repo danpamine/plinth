@@ -6,6 +6,7 @@ export LC_ALL
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd) || exit 1
 hook=$root/hooks/commit-msg
+cd "$root" || exit 1
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-commit-msg.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 

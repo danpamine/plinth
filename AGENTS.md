@@ -13,14 +13,19 @@ a protected file: the agent proposes the change and stops.
 1. Take only an issue labeled `sdd: ready` whose status is Ready on the
    Project board, and only the one the owner assigned to this session.
 2. Read the whole issue and the parts of `docs/SPEC.md` it cites.
-3. Write the tests of its Verification section first, then the least code
+3. Start a branch from the remote main, never from a stale local copy:
+   `git fetch origin`, then
+   `git switch --no-track -c <issue>-<slug> origin/main`, for example
+   `5-commit-msg-hook`. The `--no-track` keeps a plain `git push` from
+   targeting `main`. Never commit on `main`.
+4. Write the tests of its Verification section first, then the least code
    that makes them pass.
-4. Do not touch anything listed under Out of scope. Do not start another
+5. Do not touch anything listed under Out of scope. Do not start another
    issue.
-5. If the issue is ambiguous or contradicts the spec, stop and report the
+6. If the issue is ambiguous or contradicts the spec, stop and report the
    question. Do not guess, and do not invent versions, numbers or sources.
-6. When done, report what changed and how it was verified. The owner closes
-   the issue.
+7. When done, push the branch and open the pull request (see Git flow).
+   Report what changed and how it was verified.
 
 ## Git flow
 
@@ -29,16 +34,24 @@ a protected file: the agent proposes the change and stops.
   The scope comes from `config/commit-scopes.txt`.
 - Summary line only: no body and no trailers. Never add `Co-Authored-By`,
   `Claude-Session` or any other trailer, even when a tool does it by default.
-- Push once, at the end of the task, never after each commit.
+- Enable the repository hooks once per clone: `git config core.hooksPath hooks`.
 - Before pushing, check the last commits with `git log --format=%B`.
+- Push the branch once, at the end of the task: `git push -u origin HEAD`.
+  Then open a pull request into `main`:
+  `gh pr create --base main --title "<issue title>" --body "Closes #<issue>"`.
+  The owner reviews and merges it.
+- Never rebase, amend or force-push, and never create merge commits: that
+  would drop the owner's signatures. If the branch is behind `main`, stop and
+  say so.
 
 Example: `feat(cli): add new command`
 
 ## Protected files
 
-A protected file changes only in a commit signed by the owner. The agent
-never edits one directly: write the full proposed content in the final
-report and stop. The owner reviews it and commits it signed.
+A protected file changes only in a commit signed by the owner. The agent may
+write the proposed content in the working tree of its branch, but never
+stages or commits it. Stop there and report the paths and a suggested commit
+message. The owner reviews, commits it signed on the same branch and pushes.
 
 Protected paths:
 
