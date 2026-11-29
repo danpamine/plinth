@@ -7,7 +7,6 @@ export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
 steps=$root/.devsecops/steps
-runner=$root/.devsecops/runner.sh
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-security-steps.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -134,27 +133,6 @@ rc=$?
 check_failure 'vulnerability step fails on a known advisory' "$rc"
 assert_contains 'vulnerability step names the advisory' \
   "$(cat "$tmp/vuln-dirty.log")" 'CVE-2020-26235'
-
-# The runner must register the steps on pre-push and ci, never on the fast
-# pre-commit path. SELF_TESTS_ROOT keeps this test from running itself.
-shell_root=$tmp/shell-root
-mkdir -p "$shell_root/hooks/tests" || exit 1
-printf '#!/usr/bin/env bash\nexit 0\n' > "$shell_root/hooks/tests/mode.test.sh"
-for mode in pre-commit pre-push ci; do
-  output=$(
-    cd "$root" || exit 1
-    RUNNER_COLOR=never SELF_TESTS_ROOT="$shell_root" "$runner" "$mode" 2>&1
-  )
-  rc=$?
-  check "$mode runner exits 0" "$rc" '0'
-  for label in 'Secret scan' 'SBOM' 'Vulnerability'; do
-    if [ "$mode" = pre-commit ]; then
-      assert_not_contains "$mode has no $label step" "$output" "$label"
-    else
-      assert_contains "$mode registers $label" "$output" "$label"
-    fi
-  done
-done
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]

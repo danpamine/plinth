@@ -245,28 +245,9 @@ test_no_colors() {
 }
 
 test_modes() {
-  local mode output status fixture=$tmp/modes
-  # pre-commit has no steps yet. pre-push and ci register the self-tests
-  # step, so point it at a fixture tree: this test must not run the whole
-  # suite, or it would invoke itself again.
-  mkdir -p "$fixture/hooks/tests" || exit 1
-  printf '#!/usr/bin/env bash\nexit 0\n' \
-    > "$fixture/hooks/tests/mode.test.sh"
-  output=$(RUNNER_COLOR=never "$runner" pre-commit 2>&1)
-  status=$?
-  assert_status 0 "$status"
-  assert_contains "$output" "==== pipeline: pre-commit ===="
-  assert_contains "$output" "No steps registered for mode pre-commit."
-
-  for mode in pre-push ci; do
-    output=$(RUNNER_COLOR=never SELF_TESTS_ROOT="$fixture" \
-      "$runner" "$mode" 2>&1)
-    status=$?
-    assert_status 0 "$status"
-    assert_contains "$output" "==== pipeline: $mode ===="
-    assert_contains "$output" "[ OK ] Shell self-tests"
-    assert_contains "$output" "self-tests     OK"
-  done
+  local output status
+  # Which steps each mode runs is checked by runner-modes.test.sh, with
+  # stub steps. Here only the mode contract of the entry point is checked.
   output=$(RUNNER_COLOR=never "$runner" verify 2>&1)
   status=$?
   assert_status 2 "$status"
@@ -316,7 +297,7 @@ run_test() {
 run_test "DAG blocking and the four labels" test_dag
 run_test "labels and headers use the toolkit colors" test_colors
 run_test "plain output has no ANSI escapes" test_no_colors
-run_test "three modes run and verify is rejected" test_modes
+run_test "unknown modes are rejected with usage" test_modes
 run_test "invalid graphs are rejected" test_graph_errors
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"

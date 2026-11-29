@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Self-tests for the self-tests pipeline step: a passing fixture, a failing
-# fixture, an empty tree and the runner modes that register the step.
+# fixture and an empty tree. Which modes run the step is checked by
+# runner-modes.test.sh.
 set -u
 LC_ALL=C
 export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
 step=$root/.devsecops/steps/self-tests.sh
-runner=$root/.devsecops/runner.sh
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-self-tests.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -96,41 +96,6 @@ check 'empty fixture exits 1' "$rc" '1'
 assert_contains 'empty fixture explains the failure' "$output" \
   'no *.test.sh files found'
 assert_not_contains 'empty fixture is never skipped' "$output" '[SKIP]'
-
-mode_root=$tmp/mode
-make_tree "$mode_root"
-write_fixture "$mode_root/hooks/tests/mode.test.sh" \
-  'printf "ran\n" > "$SELF_TESTS_MARKER"'
-for mode in pre-commit pre-push ci; do
-  marker=$tmp/$mode.marker
-  rm -f "$marker"
-  output=$(
-    cd "$root" || exit 1
-    RUNNER_COLOR=never SELF_TESTS_ROOT="$mode_root" \
-      SELF_TESTS_MARKER="$marker" "$runner" "$mode" 2>&1
-  )
-  rc=$?
-  check "$mode runner exits 0" "$rc" '0'
-  if [[ -f $marker ]]; then
-    actual=$(cat "$marker")
-  else
-    actual=absent
-  fi
-  case $mode in
-    pre-commit)
-      assert_not_contains 'pre-commit has no self-tests step' \
-        "$output" 'Shell self-tests'
-      assert_contains 'pre-commit runner is still a no-op' "$output" \
-        'No steps registered'
-      check 'pre-commit does not run the fixture test' "$actual" 'absent'
-      ;;
-    *)
-      assert_contains "$mode registers the self-tests step" \
-        "$output" 'Shell self-tests'
-      check "$mode runs the fixture test" "$actual" 'ran'
-      ;;
-  esac
-done
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
