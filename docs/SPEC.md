@@ -1,0 +1,339 @@
+# plinth — Spec
+
+> Source of truth. When the code diverges, change this file first.
+> Status: v1 (frozen) · Date: 2026-11-29 · Owner: danpamine
+
+## 1. Why this project exists
+
+- **Claim it proves:** I architect and govern agent-written, production-grade
+  monorepos. Pipeline, architecture rules, protected files and reviews are
+  enforced by machine, not by good intentions.
+- **Resonance with day-to-day:** JVM and Angular daily work; the DevSecOps
+  pipelines already used in `habita-engine` (Java) and `exordium-server`
+  (Rust).
+- **Type of proof:** differentiator.
+- **60-second conclusion for a reader:** this person turned their own
+  engineering standards into a tool that creates governed projects and keeps
+  them up to date.
+
+## 2. Problem and scope
+
+**Problem.** Template repositories go stale and cannot update a project after
+it is created (the owner's own `template-monorepo-typescript` is the example).
+The same configuration also drifted across three projects.
+
+**What it does.**
+
+- Creates a monorepo (`apps/`, `contracts/`, `docs/`, `infra/`, pipeline at the
+  root) from composable **packs**: a core pack, one back-end stack, optionally
+  Angular, and the locales.
+- Records what it generated in a lock file, reports drift, and proposes
+  updates.
+- Takes every framework and tool version from a **versions manifest** that is
+  tested in CI before a bump is accepted.
+- Generated projects work with both Claude Code and OpenCode.
+- Runs on Linux and macOS. Windows users run it inside WSL (Windows Subsystem
+  for Linux).
+
+**Never in scope.** A GUI (graphical interface) and native Windows support.
+plinth is and stays a command-line tool for Unix systems.
+
+**Out of scope for v1.** Authentication, rate-limit and finance packs;
+microservices and multi-repo layouts; deploy and hosting; creating the GitHub
+repository (the owner runs `gh repo create`); managing signing keys.
+
+## 3. Requirements
+
+Each requirement has an acceptance criterion that a test or a command can
+check.
+
+### R-001 — Create a monorepo
+
+- **Requirement:** `plinth new <name> --api <stack> [--web angular]
+[--locales en,pt-BR,es] [--signer-key <public-key-file>]` creates a monorepo
+  in `./<name>`.
+- **Acceptance:** Given an empty or missing target, when the command runs,
+  then `apps/api`, `contracts/`, `docs/`, `infra/` and the pipeline files
+  exist and the exit code is 0.
+
+### R-002 — Packs are data
+
+- **Requirement:** A pack is a directory with a `pack.toml` and a `files/`
+  tree. Stacks are data, not code. Packs are embedded in the binary; a
+  `--packs-dir` option overrides them for development.
+- **Acceptance:** Given a new directory with a valid `pack.toml`, when it is
+  passed with `--packs-dir`, then `plinth new` can use it without changing
+  Rust code.
+
+### R-003 — Placeholders
+
+- **Requirement:** Placeholders (project name, root package, locales, signer)
+  are rendered into file names and contents.
+- **Acceptance:** Given `plinth new demo`, then no `{{` marker remains in any
+  generated file or file name.
+
+### R-004 — File classes
+
+- **Requirement:** Every generated file has a class: `protected`, `managed` or
+  `owned`.
+- **Acceptance:** Given the lock file, then each generated path has exactly
+  one class.
+
+### R-005 — Lock file
+
+- **Requirement:** `.plinth/lock.toml` records the tool version, packs with
+  versions, the manifest version, and the sha256 of each generated file.
+- **Acceptance:** Given a fresh project, then the lock exists and its hashes
+  match the files.
+
+### R-006 — Drift check
+
+- **Requirement:** `plinth update --check` reports drift: modified generated
+  files, files that differ from the current pack, new files and removed files.
+- **Acceptance:** Given a protected file edited by hand, then the report lists
+  it and the exit code is non-zero.
+
+### R-007 — Update by patches (later)
+
+- **Requirement:** `plinth update` writes patches. Patches for `protected`
+  files go to a proposals folder and are never applied.
+- **Acceptance:** Given a newer pack, then protected changes appear only as
+  patch files.
+
+### R-008 — Versions manifest
+
+- **Requirement:** `versions.toml` is the only source of framework and tool
+  versions. Downloadable tools carry one sha256 per supported platform (Linux
+  and macOS, each with its CPU architecture).
+- **Acceptance:** Given the manifest, then no version literal exists elsewhere
+  in the packs, and every downloadable tool has a sha256 for each platform.
+
+### R-009 — Manifest bump gate
+
+- **Requirement:** A bump to the manifest is accepted only if CI generates
+  every supported stack and its pipeline passes.
+- **Acceptance:** Given a failing generated pipeline, then the bump is
+  rejected.
+
+### R-010 — Pipeline modes
+
+- **Requirement:** The generated pipeline has the modes `pre-commit`,
+  `pre-push` and `ci`. There is no `verify` mode and no `make verify`.
+- **Acceptance:** Given a generated project, then `make verify` does not exist
+  and the runner rejects a `verify` mode.
+
+### R-011 — Commit message hook
+
+- **Requirement:** The generated `commit-msg` hook (shell, no Node) accepts
+  only `type(scope): description` in English, at most 72 characters, with no
+  body and no trailers. The scope is an `apps/*` folder name or `contracts`,
+  `infra` or `docs`.
+- **Acceptance:** Given a message with a body, or with a `Co-Authored-By` or
+  `Claude-Session` trailer, then the hook rejects it.
+
+### R-012 — Guard step
+
+- **Requirement:** A `guard` step rejects a change to a protected file unless
+  the commit is signed by a key listed in `allowed_signers`, locally and in
+  CI.
+- **Acceptance:** Given an unsigned commit touching a protected file, then
+  `pre-push` and `ci` fail.
+
+### R-013 — Signer key
+
+- **Requirement:** `allowed_signers` is generated from the public key given by
+  the owner. plinth never reads private keys or passphrases.
+- **Acceptance:** Given `--signer-key`, then only the public key is read.
+
+### R-014 — Claude Code and OpenCode
+
+- **Requirement:** Both tools are supported. `AGENTS.md` is the source,
+  `CLAUDE.md` imports it, roles live in `.claude/agents` and
+  `.opencode/agents`, and permission rules exist for both.
+- **Acceptance:** Given the generated project, then a parity test fails if a
+  role exists for one tool only or differs.
+
+### R-015 — Agent instructions
+
+- **Requirement:** The generated `AGENTS.md` carries the git flow (PF-015) and
+  the protected-file list. The agent roles are `spec-architect`,
+  `architecture-auditor`, `tdd-test-engineer` and one implementer per stack.
+- **Acceptance:** Given the generated `AGENTS.md`, then it contains the flow
+  and every protected path.
+
+### R-016 — Contract first
+
+- **Requirement:** `contracts/openapi.yaml` and an error catalog
+  (`contracts/errors.yaml`) with messages in the selected locales.
+- **Acceptance:** Given `--locales en,pt-BR,es`, then every error code has all
+  three messages and a parity test enforces it.
+
+### R-017 — Terminal status
+
+- **Requirement:** Labels are in English: `[ OK ]`, `[FAIL]`, `[SKIP]` and
+  `[BLOCKED]`. Colors follow the toolkit: green, red, yellow and purple, with
+  bold cyan headers.
+- **Acceptance:** Given a pipeline run, then each step prints exactly one of
+  the four labels.
+
+### R-018 — Deterministic output
+
+- **Requirement:** The same inputs and manifest produce byte-identical output
+  on every supported platform.
+- **Acceptance:** Given two runs, then a recursive diff is empty.
+
+### R-019 — Safe writes
+
+- **Requirement:** Generation never overwrites a non-empty directory and
+  leaves no partial output on failure.
+- **Acceptance:** Given a non-empty target, then the command fails before
+  writing anything.
+
+### R-020 — Golden test
+
+- **Requirement:** CI generates each supported stack into a temporary
+  directory and runs the generated pipeline in all three modes.
+- **Acceptance:** Given a pack change that breaks the generated project, then
+  CI fails.
+
+### R-021 — English content
+
+- **Requirement:** All repository content is English. Accented text (pt-BR
+  and es) lives only in the error catalog and locale bundles.
+- **Acceptance:** Given a scan for letters with diacritics, then there are no
+  hits outside those files.
+
+### R-022 — Platforms
+
+- **Requirement:** The plinth binary and the generated pipeline run on Linux
+  and macOS. Native Windows is not supported; the README tells Windows users
+  to use WSL.
+- **Acceptance:** Given the CI matrix, then the binary builds and its tests
+  pass on a Linux job and on a macOS job.
+
+### R-023 — Markdown lint
+
+- **Requirement:** A `markdown` pipeline step lints all Markdown with the
+  default markdownlint rules (80 columns), without suppression comments or
+  relaxed configuration.
+- **Acceptance:** Given a Markdown line over 80 columns, then the step fails
+  in `pre-commit`, `pre-push` and `ci`.
+
+### R-024 — Coverage of plinth itself
+
+- **Requirement:** plinth itself requires 100% line coverage, with no
+  exclusion annotations (the same rule as `exordium-server`).
+- **Acceptance:** Given a test removed from plinth, then the coverage step
+  fails.
+
+### R-025 — Health check slice
+
+- **Requirement:** The Java pack generates a health check as a real vertical
+  slice (a thin feature that crosses every layer): `GET /health` declared in
+  `contracts/openapi.yaml`, a use case, a port for dependency probes and an
+  adapter that probes the database. It reports liveness and readiness. It is
+  permanent; it is not an example to delete.
+- **Acceptance:** Given a fresh Java project, then its pipeline passes in all
+  three modes with tests for the use case and the endpoint, and `GET /health`
+  answers 200 with the database reachable and 503 without it.
+
+### R-026 — No tests is a failure
+
+- **Requirement:** In every generated pipeline, a test step that finds no
+  tests fails. It is never skipped, and the coverage gate is never bypassed.
+- **Acceptance:** Given a generated project with all its test files deleted,
+  then the test step fails.
+
+## 4. Architecture and design evidence
+
+- **Style (proposed, to be approved in ADR-001):** hexagonal inside a Cargo
+  workspace.
+  - `plinth-domain`: packs, manifest, lock, file classes, plan. Pure; no I/O.
+  - `plinth-app`: use cases (`new`, `update-check`) and the ports they need
+    (pack source, file system).
+  - `plinth-cli`: command-line adapter, file-system adapter, embedded packs.
+- **Allowed dependencies:** `cli → app → domain`. The table lives in
+  `config/architecture/dependencies.toml` (protected) and is enforced by a
+  test.
+- **Domain model:** `Pack`, `FileClass`, `Manifest`, `Lock`, `Plan` (a list of
+  file operations). Invariants: building a `Plan` has no side effects; writes
+  happen only through the file-system port; output is rendered into a
+  temporary directory and moved into place at the end.
+- **Data model (sketch).**
+  - `pack.toml`: `id`, `kind` (`core | api | web`), `requires`,
+    `placeholders`, per-file class, optional post-generation notes.
+  - `versions.toml`: tool and framework versions, sha256 per platform for
+    downloadable tools, manifest version.
+  - `.plinth/lock.toml`: tool version, pack ids and versions, manifest
+    version, `[[file]]` entries with `path`, `class`, `sha256`.
+- **Generated project, core pack.** `AGENTS.md` and `CLAUDE.md`; `.claude/` and
+  `.opencode/` with a parity test; `.devsecops/` (DAG executor in shell, steps,
+  `tools.lock` with sha256, self-tests); `hooks/` (`pre-commit`, `pre-push`,
+  `commit-msg`); `config/` (ast-grep rules with their tests, architecture
+  rules); `.github/` (CI, dependency updates); `contracts/`; `docs/` (spec,
+  adr, reviews); `infra/`.
+- **Generated project, Java pack (first).** Spring Boot, Maven, hexagonal
+  modular monolith (`shared` kernel plus bounded contexts, with a `health`
+  module). Gates: secret scan, ast-grep, formatter, Checkstyle, PMD, SpotBugs
+  with FindSecBugs, SBOM, Trivy, OSV, OpenAPI lint, Markdown lint, tests with
+  a coverage gate, and ArchUnit and Modulith boundary tests.
+- **Rules enforced by tooling on plinth itself.** `clippy` with warnings
+  denied, `cargo-deny`, zero lint suppression, a pinned toolchain, 100% line
+  coverage, and the generic subset of the ast-grep rules from
+  `exordium-server` (no commented-out code, TODO needs an issue, no ignored
+  tests, no trivial assertions, injected clock, no secrets in logs).
+- **Review plan:** the architecture-auditor role runs at the end of each
+  milestone; its report and the owner's verdict go to `docs/reviews/`.
+
+## 5. Technical plan
+
+- **Language:** Rust, toolchain pinned in `rust-toolchain.toml` (protected).
+  Library choices (CLI parser, template engine, file embedding, Markdown
+  linter) are decided in ADRs after checking current maintenance. Versions
+  come from Cargo at implementation time, never from this document.
+- **Testing:** unit tests on the domain; snapshot tests of rendered output;
+  the end-to-end golden test of R-020 on Linux (the generated Java project's
+  integration tests need Docker, which macOS CI runners may lack; checked in
+  M2).
+- **CI matrix:** build and test of the binary on Linux and macOS.
+- **Run (once M1 exists):** `cargo run -- new demo --api java`.
+
+## 6. Milestones
+
+- **M0 Governance.** `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.opencode/`,
+  pipeline derived from `exordium-server` minus game-specific rules, hooks
+  including `commit-msg`, `guard`, `allowed_signers`, CI, toolchain and deny
+  files. Protected files: committed by the owner, signed.
+- **M1 Walking skeleton.** `plinth new` creates a core-only monorepo, writes
+  the lock, golden test for the core.
+- **M2 Java pack.** The generated Java project, health check included, passes
+  its pipeline in all three modes.
+- **M3 Drift and versions.** `update --check`; the versions manifest with a
+  sha256 per platform and its CI-gated refresh.
+- **M4 Angular.** Angular pack, API client generated from the contract, locale
+  parity.
+- **M5 More stacks.** Go, Kotlin (Gradle) and Nest.js, one at a time, only
+  when a showcase needs it.
+- **M6 Update.** `plinth update` writing patches and proposals.
+
+## 7. Open questions (they do not block v1)
+
+- `[NEEDS CLARIFICATION]` Q6: how the manifest refresh runs: a Renovate custom
+  manager, or a maintenance subcommand plus a scheduled workflow. Decided in
+  M3.
+- `[NEEDS CLARIFICATION]` Q7: library choices: template engine (ADR-002), CLI
+  parser (ADR-003), pack embedding (ADR-004) and the Markdown linter for the
+  pipeline (ADR-005; the Node-based markdownlint-cli2 or a native binary).
+  Decided when each is first needed.
+
+## 8. Change log
+
+- 2026-11-29: draft v0 created.
+- 2026-11-29: draft v0.1. GUI moved to never in scope. Q1: labels in English.
+  Q2: 100% coverage on plinth. Q3: packs embedded. Added R-023 (Markdown
+  lint) and R-024 (coverage). Requirements converted from a table to lists
+  to satisfy MD013 and MD060.
+- 2026-11-29: v1 frozen. Native Windows dropped (WSL instead): removed the
+  PowerShell runner, the parity test and the Windows milestone. Q5 resolved
+  with a permanent health check (R-025) and a rule that no tests is a failure
+  (R-026).
