@@ -245,16 +245,27 @@ test_no_colors() {
 }
 
 test_modes() {
-  local mode output status
-  # The runner has no steps yet, so a valid mode is a fast no-op. When the
-  # first steps land, exercise them through the engine fixtures above
-  # instead of running the whole graph here.
-  for mode in pre-commit pre-push ci; do
-    output=$(RUNNER_COLOR=never "$runner" "$mode" 2>&1)
+  local mode output status fixture=$tmp/modes
+  # pre-commit has no steps yet. pre-push and ci register the self-tests
+  # step, so point it at a fixture tree: this test must not run the whole
+  # suite, or it would invoke itself again.
+  mkdir -p "$fixture/hooks/tests" || exit 1
+  printf '#!/usr/bin/env bash\nexit 0\n' \
+    > "$fixture/hooks/tests/mode.test.sh"
+  output=$(RUNNER_COLOR=never "$runner" pre-commit 2>&1)
+  status=$?
+  assert_status 0 "$status"
+  assert_contains "$output" "==== pipeline: pre-commit ===="
+  assert_contains "$output" "No steps registered for mode pre-commit."
+
+  for mode in pre-push ci; do
+    output=$(RUNNER_COLOR=never SELF_TESTS_ROOT="$fixture" \
+      "$runner" "$mode" 2>&1)
     status=$?
     assert_status 0 "$status"
     assert_contains "$output" "==== pipeline: $mode ===="
-    assert_contains "$output" "No steps registered for mode $mode."
+    assert_contains "$output" "[ OK ] Shell self-tests"
+    assert_contains "$output" "self-tests     OK"
   done
   output=$(RUNNER_COLOR=never "$runner" verify 2>&1)
   status=$?

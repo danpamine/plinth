@@ -27,8 +27,14 @@ source "$SCRIPT_DIR/logging.sh"
 # shellcheck source=engine.sh
 source "$SCRIPT_DIR/engine.sh"
 
-# Steps are added here by the tasks that implement them. The runner
-# framework itself defines none, so an empty graph is a successful no-op
-# until the first step lands.
+# Steps are registered per mode. The self-tests step guards the hooks,
+# the runner and the agent parity test on pre-push and ci; pre-commit
+# stays fast until its own steps land.
+case $MODE in
+  pre-push | ci)
+    engine_add_step self-tests 'Shell self-tests' '' \
+      "$SCRIPT_DIR/steps/self-tests.sh"
+    ;;
+esac
 engine_run
 exit $?
