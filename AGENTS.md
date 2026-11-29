@@ -5,7 +5,8 @@ to Claude Code and OpenCode alike. `CLAUDE.md` only imports this file.
 
 plinth is a Rust command-line tool that creates governed monorepos from
 packs. `docs/SPEC.md` is the source of truth: when the code and the spec
-disagree, the spec changes first, with the owner's approval.
+disagree, the spec changes first, with the owner's approval. The spec is
+a protected file: the agent proposes the change and stops.
 
 ## Working on an issue
 
@@ -42,6 +43,7 @@ report and stop. The owner reviews it and commits it signed.
 Protected paths:
 
 - `AGENTS.md` and `CLAUDE.md`
+- `docs/SPEC.md`
 - `.claude/` and `.opencode/`
 - `.devsecops/`
 - `hooks/`
@@ -55,8 +57,8 @@ The `guard` pipeline step enforces this list once it exists (milestone M0).
 
 ## Architecture
 
-Hexagonal inside a Cargo workspace, proposed in ADR-001 (pending the
-owner's approval):
+Hexagonal inside a Cargo workspace, decided in ADR-001 and approved by
+the owner:
 
 - `plinth-domain` is pure: no I/O, no clock, no file system.
 - `plinth-app` holds the use cases and the ports they need.
