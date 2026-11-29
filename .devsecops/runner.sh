@@ -42,6 +42,8 @@ case $MODE in
       "$SCRIPT_DIR/steps/rust-clippy.sh"
     engine_add_step rust-deny 'Rust deny' '' \
       "$SCRIPT_DIR/steps/rust-deny.sh"
+    engine_add_step coverage 'Coverage' '' \
+      "$SCRIPT_DIR/steps/coverage.sh"
     ;;
 esac
 engine_run
