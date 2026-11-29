@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
+    { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
+    { "action": "edit", "resource": "docs/SPEC.md", "effect": "deny" },
+    { "action": "edit", "resource": ".claude/*", "effect": "deny" },
+    { "action": "edit", "resource": ".opencode/*", "effect": "deny" },
+    { "action": "edit", "resource": ".devsecops/*", "effect": "deny" },
+    { "action": "edit", "resource": "hooks/*", "effect": "deny" },
+    { "action": "edit", "resource": "config/*", "effect": "deny" },
+    { "action": "edit", "resource": ".github/*", "effect": "deny" },
+    { "action": "edit", "resource": "allowed_signers", "effect": "deny" },
+    { "action": "edit", "resource": "rust-toolchain.toml", "effect": "deny" },
+    { "action": "edit", "resource": "deny.toml", "effect": "deny" },
+    { "action": "shell", "resource": "git commit *--no-verify*", "effect": "deny" },
+    { "action": "shell", "resource": "git commit -n *", "effect": "deny" },
+    { "action": "shell", "resource": "git commit * -n *", "effect": "deny" },
+    { "action": "shell", "resource": "git config *core.hooksPath*", "effect": "deny" },
+    { "action": "shell", "resource": "git config *core.hookspath*", "effect": "deny" },
+    { "action": "shell", "resource": "git -c core.hooksPath=* *", "effect": "deny" },
+    { "action": "shell", "resource": "git -c core.hookspath=* *", "effect": "deny" },
+    { "action": "shell", "resource": "chmod *hooks/*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *hooks/*", "effect": "deny" },
+    { "action": "shell", "resource": "mv *hooks/*", "effect": "deny" }
+  ]
+}
