@@ -1,0 +1,19 @@
+# cargo-deny policy for plinth. Issue #8 wires the deny step.
+# A new library dependency needs a written reason first (PF-009).
+
+[advisories]
+unmaintained = "all"
+unsound = "all"
+ignore = []
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[licenses]
+confidence-threshold = 0.93
+allow = ["Apache-2.0", "MIT", "BSD-3-Clause", "ISC", "Unicode-3.0"]

@@ -1,0 +1,7 @@
+[workspace]
+members = ["plinth-domain", "plinth-app", "plinth-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
