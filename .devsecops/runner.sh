@@ -27,30 +27,37 @@ source "$SCRIPT_DIR/logging.sh"
 # shellcheck source=engine.sh
 source "$SCRIPT_DIR/engine.sh"
 
-# Steps are registered per mode. The self-tests step guards the hooks,
-# the runner and the agent parity test on pre-push and ci; pre-commit
-# stays fast until its own steps land.
-case $MODE in
-  pre-push | ci)
-    engine_add_step self-tests 'Shell self-tests' '' \
-      "$SCRIPT_DIR/steps/self-tests.sh"
-    engine_add_step rust-build 'Rust build' '' \
-      "$SCRIPT_DIR/steps/rust-build.sh"
-    engine_add_step rust-format 'Rust format' '' \
-      "$SCRIPT_DIR/steps/rust-format.sh"
-    engine_add_step rust-clippy 'Rust clippy' '' \
-      "$SCRIPT_DIR/steps/rust-clippy.sh"
-    engine_add_step rust-deny 'Rust deny' '' \
-      "$SCRIPT_DIR/steps/rust-deny.sh"
-    engine_add_step coverage 'Coverage' '' \
-      "$SCRIPT_DIR/steps/coverage.sh"
-    engine_add_step secrets 'Secret scan' '' \
-      "$SCRIPT_DIR/steps/secrets.sh"
-    engine_add_step sbom 'SBOM' '' \
-      "$SCRIPT_DIR/steps/sbom.sh"
-    engine_add_step vulnerability 'Vulnerability' '' \
-      "$SCRIPT_DIR/steps/vulnerability.sh"
-    ;;
-esac
+# Every step names the modes that run it. A step runs in the earliest mode
+# where it can run, and a later local mode does not repeat it: pre-commit
+# holds the fast checks of the commit, pre-push holds the heavier checks of
+# what leaves the machine. ci runs every step, because local hooks can be
+# skipped or missing.
+register_step() {
+  local modes=$1
+  shift
+  case " $modes " in
+    *" $MODE "*) engine_add_step "$@" ;;
+  esac
+}
+
+register_step 'pre-push ci' self-tests 'Shell self-tests' '' \
+  "$SCRIPT_DIR/steps/self-tests.sh"
+register_step 'pre-push ci' rust-build 'Rust build' '' \
+  "$SCRIPT_DIR/steps/rust-build.sh"
+register_step 'pre-commit ci' rust-format 'Rust format' '' \
+  "$SCRIPT_DIR/steps/rust-format.sh"
+register_step 'pre-push ci' rust-clippy 'Rust clippy' '' \
+  "$SCRIPT_DIR/steps/rust-clippy.sh"
+register_step 'pre-push ci' rust-deny 'Rust deny' '' \
+  "$SCRIPT_DIR/steps/rust-deny.sh"
+register_step 'pre-push ci' coverage 'Coverage' '' \
+  "$SCRIPT_DIR/steps/coverage.sh"
+register_step 'pre-commit ci' secrets 'Secret scan' '' \
+  "$SCRIPT_DIR/steps/secrets.sh"
+register_step 'ci' sbom 'SBOM' '' \
+  "$SCRIPT_DIR/steps/sbom.sh"
+register_step 'ci' vulnerability 'Vulnerability' '' \
+  "$SCRIPT_DIR/steps/vulnerability.sh"
+
 engine_run
 exit $?

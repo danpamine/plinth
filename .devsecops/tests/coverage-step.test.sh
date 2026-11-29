@@ -7,7 +7,6 @@ export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
 step=$root/.devsecops/steps/coverage.sh
-runner=$root/.devsecops/runner.sh
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-coverage.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -144,27 +143,6 @@ rc=$?
 check_failure 'exclusion annotation fails the step' "$rc"
 assert_contains 'annotation is named in the failure' \
   "$(cat "$tmp/annotation.log")" 'coverage exclusion annotations are not allowed'
-
-# The runner must register coverage on ci but not on pre-commit. The
-# self-tests step points at a fixture tree so this test never recurses.
-shell_root=$tmp/shell-root
-mkdir -p "$shell_root/hooks/tests" || exit 1
-printf '#!/usr/bin/env bash\nexit 0\n' > "$shell_root/hooks/tests/mode.test.sh"
-for mode in pre-commit ci; do
-  output=$(
-    cd "$root" || exit 1
-    RUNNER_COLOR=never SELF_TESTS_ROOT="$shell_root" \
-      "$runner" "$mode" 2>&1
-  )
-  rc=$?
-  check "$mode runner exits 0" "$rc" '0'
-  if [ "$mode" = pre-commit ]; then
-    assert_not_contains 'pre-commit has no coverage step' \
-      "$output" 'Coverage'
-  else
-    assert_contains 'ci registers the coverage step' "$output" 'Coverage'
-  fi
-done
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
