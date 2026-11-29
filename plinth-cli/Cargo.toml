@@ -1,0 +1,7 @@
+[package]
+name = "plinth-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+plinth-app = { path = "../plinth-app" }
