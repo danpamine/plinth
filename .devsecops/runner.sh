@@ -44,6 +44,12 @@ case $MODE in
       "$SCRIPT_DIR/steps/rust-deny.sh"
     engine_add_step coverage 'Coverage' '' \
       "$SCRIPT_DIR/steps/coverage.sh"
+    engine_add_step secrets 'Secret scan' '' \
+      "$SCRIPT_DIR/steps/secrets.sh"
+    engine_add_step sbom 'SBOM' '' \
+      "$SCRIPT_DIR/steps/sbom.sh"
+    engine_add_step vulnerability 'Vulnerability' '' \
+      "$SCRIPT_DIR/steps/vulnerability.sh"
     ;;
 esac
 engine_run
