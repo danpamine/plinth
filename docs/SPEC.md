@@ -119,9 +119,17 @@ check.
 ### R-010 — Pipeline modes
 
 - **Requirement:** The generated pipeline has the modes `pre-commit`,
-  `pre-push` and `ci`. There is no `verify` mode and no `make verify`.
+  `pre-push` and `ci`. There is no `verify` mode and no `make verify`. A step
+  runs in the earliest mode where it can run, and a later local mode does not
+  repeat it. `pre-commit` holds the fast checks of the commit: formatting,
+  Markdown lint, secret scan and ast-grep. `pre-push` holds the heavier checks
+  of what leaves the machine: self-tests, build, lint, tests, coverage,
+  dependency policy and the guard. `ci` runs every step of both modes plus
+  the SBOM, the vulnerability scan and the `tools.lock` verification, because
+  local hooks can be skipped or missing.
 - **Acceptance:** Given a generated project, then `make verify` does not exist
-  and the runner rejects a `verify` mode.
+  and the runner rejects a `verify` mode. Given the three modes, then no step
+  of `pre-commit` is registered in `pre-push`, and `ci` registers every step.
 
 ### R-011 — Commit message hook
 
@@ -136,9 +144,14 @@ check.
 
 - **Requirement:** A `guard` step rejects a change to a protected file unless
   the commit is signed by a key listed in `allowed_signers`, locally and in
-  CI.
+  CI. A signature exists only after the commit is created, so the step cannot
+  run in `pre-commit`: it runs in `pre-push` and `ci`. A `post-commit` hook
+  also runs it on the new commit and reports the failure at once, so a bad
+  commit is found before more commits pile on top of it. Git ignores the exit
+  status of `post-commit`, so that hook warns and never blocks.
 - **Acceptance:** Given an unsigned commit touching a protected file, then
-  `pre-push` and `ci` fail.
+  `pre-push` and `ci` fail, and the `post-commit` hook prints the failure
+  right after the commit.
 
 ### R-013 — Signer key
 
@@ -218,7 +231,7 @@ check.
   default markdownlint rules (80 columns), without suppression comments or
   relaxed configuration.
 - **Acceptance:** Given a Markdown line over 80 columns, then the step fails
-  in `pre-commit`, `pre-push` and `ci`.
+  in `pre-commit` and `ci`.
 
 ### R-024 — Coverage of plinth itself
 
@@ -270,9 +283,9 @@ check.
 - **Generated project, core pack.** `AGENTS.md` and `CLAUDE.md`; `.claude/` and
   `.opencode/` with a parity test; `.devsecops/` (DAG executor in shell, steps,
   `tools.lock` with sha256, self-tests); `hooks/` (`pre-commit`, `pre-push`,
-  `commit-msg`); `config/` (ast-grep rules with their tests, architecture
-  rules); `.github/` (CI, dependency updates); `contracts/`; `docs/` (spec,
-  adr, reviews); `infra/`.
+  `post-commit`, `commit-msg`); `config/` (ast-grep rules with their tests,
+  architecture rules); `.github/` (CI, dependency updates); `contracts/`;
+  `docs/` (spec, adr, reviews); `infra/`.
 - **Generated project, Java pack (first).** Spring Boot, Maven, hexagonal
   modular monolith (`shared` kernel plus bounded contexts, with a `health`
   module). Gates: secret scan, ast-grep, formatter, Checkstyle, PMD, SpotBugs
@@ -340,3 +353,7 @@ check.
   (R-026).
 - 2026-11-29: hexagonal Cargo workspace approved by the owner (ADR-001).
   This file became a protected file.
+- 2026-11-29: R-010 now assigns steps to modes with no repetition between
+  `pre-commit` and `pre-push` (R-023 now names `pre-commit` and `ci`).
+  R-012: the guard cannot run in `pre-commit` because a signature needs the
+  commit; added a warning-only `post-commit` hook.
