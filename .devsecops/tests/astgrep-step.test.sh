@@ -77,7 +77,7 @@ language: rust
 severity: error
 message: 'No ignored tests.'
 files:
-  - 'plinth-*/**'
+  - 'crates/**'
 rule:
   kind: attribute_item
   regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
@@ -99,20 +99,20 @@ EOF
 
 make_crate() {
   local dir=$1 body=$2
-  mkdir -p "$dir/plinth-domain/src" || exit 1
+  mkdir -p "$dir/crates/domain/src" || exit 1
   cat > "$dir/Cargo.toml" <<'EOF'
 [workspace]
-members = ["plinth-domain"]
+members = ["crates/domain"]
 resolver = "2"
 EOF
-  cat > "$dir/plinth-domain/Cargo.toml" <<'EOF'
+  cat > "$dir/crates/domain/Cargo.toml" <<'EOF'
 [package]
 name = "plinth-domain"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 EOF
-  printf '%s\n' "$body" > "$dir/plinth-domain/src/lib.rs"
+  printf '%s\n' "$body" > "$dir/crates/domain/src/lib.rs"
 }
 
 run_step() {
@@ -161,7 +161,7 @@ language: rust
 severity: error
 message: 'No ignored tests.'
 files:
-  - 'plinth-*/**'
+  - 'crates/**'
 rule:
   kind: attribute_item
   regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
@@ -185,7 +185,7 @@ assert_contains 'missing example is reported' \
 # Runner registration: pre-commit and ci, never pre-push. Use a fixture
 # tree so repository rule violations do not break this step's own test.
 runner_root=$tmp/runner-root
-mkdir -p "$runner_root/.devsecops/lib" "$runner_root/.devsecops/steps"   "$runner_root/config/ast-grep/rules" "$runner_root/config/ast-grep/tests"   "$runner_root/hooks/tests" "$runner_root/plinth-domain/src"
+mkdir -p "$runner_root/.devsecops/lib" "$runner_root/.devsecops/steps"   "$runner_root/config/ast-grep/rules" "$runner_root/config/ast-grep/tests"   "$runner_root/hooks/tests" "$runner_root/crates/domain/src"
 cp "$root/.devsecops/runner.sh" "$root/.devsecops/engine.sh"   "$root/.devsecops/logging.sh" "$runner_root/.devsecops/" || exit 1
 cp "$root/.devsecops/lib/staged.sh" "$runner_root/.devsecops/lib/" || exit 1
 for step in "$root"/.devsecops/steps/*.sh; do
@@ -205,7 +205,7 @@ language: rust
 severity: error
 message: 'No ignored tests.'
 files:
-  - 'plinth-*/**'
+  - 'crates/**'
 rule:
   kind: attribute_item
   regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
@@ -222,7 +222,7 @@ invalid:
     #[ignore]
     fn broken() { assert_eq!(1, 1); }
 EOF
-printf '#[test]\nfn works() { assert_eq!(1, 1); }\n'   > "$runner_root/plinth-domain/src/lib.rs"
+printf '#[test]\nfn works() { assert_eq!(1, 1); }\n'   > "$runner_root/crates/domain/src/lib.rs"
 
 for mode in pre-commit pre-push ci; do
   output=$(

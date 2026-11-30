@@ -1,5 +1,5 @@
 [workspace]
-members = ["plinth-domain", "plinth-app", "plinth-cli"]
+members = ["crates/domain", "crates/app", "crates/cli"]
 resolver = "2"
 
 [workspace.package]

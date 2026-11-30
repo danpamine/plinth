@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'An assertion that can never fail proves nothing.'
 files:
-  - 'plinth-*/**'
   - 'crates/**'
 rule:
   any:

@@ -73,9 +73,9 @@ The `guard` pipeline step enforces this list once it exists (milestone M0).
 Hexagonal inside a Cargo workspace, decided in ADR-001 and approved by
 the owner:
 
-- `plinth-domain` is pure: no I/O, no clock, no file system.
-- `plinth-app` holds the use cases and the ports they need.
-- `plinth-cli` holds the command-line and file-system adapters.
+- `plinth-domain` (`crates/domain`) is pure: no I/O, no clock, no file system.
+- `plinth-app` (`crates/app`) holds the use cases and the ports they need.
+- `plinth-cli` (`crates/cli`) holds the command-line and file-system adapters.
 - Dependencies point one way: `cli` to `app` to `domain`.
 
 ## Quality rules

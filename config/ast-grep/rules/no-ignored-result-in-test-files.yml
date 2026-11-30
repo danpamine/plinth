@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'No `let _ =` in the integration tests folder: a swallowed `Result` hides a failure.'
 files:
-  - 'plinth-*/tests/**'
   - 'crates/**/tests/**'
 rule:
   pattern: let _ = $E;

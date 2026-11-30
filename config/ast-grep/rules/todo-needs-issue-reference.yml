@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'A TODO or FIXME needs an issue reference such as #123.'
 files:
-  - 'plinth-*/**'
   - 'crates/**'
 rule:
   any:

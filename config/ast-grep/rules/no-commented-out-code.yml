@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'No commented-out code. Delete it or reference an issue (#123).'
 files:
-  - 'plinth-*/**'
   - 'crates/**'
 rule:
   kind: line_comment

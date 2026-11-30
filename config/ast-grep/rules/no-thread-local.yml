@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'No `thread_local!`: pass the context explicitly instead.'
 files:
-  - 'plinth-*/**'
   - 'crates/**'
 rule:
   kind: macro_invocation

@@ -1,15 +1,19 @@
 # Allowed workspace dependency edges, from ADR-001.
 # A crate may depend only on the workspace crates in its `allows` list.
-# Every workspace crate must appear here, even when it allows nothing.
+# Every workspace crate must appear here, even when it allows nothing, and
+# `path` is its directory relative to the workspace root.
 
 [[crate]]
 name = "plinth-domain"
+path = "crates/domain"
 allows = []
 
 [[crate]]
 name = "plinth-app"
+path = "crates/app"
 allows = ["plinth-domain"]
 
 [[crate]]
 name = "plinth-cli"
+path = "crates/cli"
 allows = ["plinth-app"]

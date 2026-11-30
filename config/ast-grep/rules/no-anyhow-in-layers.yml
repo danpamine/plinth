@@ -3,8 +3,8 @@ language: rust
 severity: error
 message: 'domain and application use typed errors, not `anyhow`.'
 files:
-  - 'plinth-domain/**'
-  - 'plinth-app/**'
+  - 'crates/domain/**'
+  - 'crates/app/**'
 rule:
   kind: identifier
   regex: '^anyhow$'

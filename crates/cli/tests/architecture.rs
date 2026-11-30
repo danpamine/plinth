@@ -2,8 +2,9 @@
 //!
 //! The allowed edges live in `config/architecture/dependencies.toml`.
 //! Every declared dependency on another workspace crate must appear in
-//! the allowing crate's `allows` list. The check uses only the standard
-//! library, so enforcing it adds no dependency to the workspace.
+//! the allowing crate's `allows` list, and each crate names its directory
+//! in `path`. The check uses only the standard library, so enforcing it
+//! adds no dependency to the workspace.
 
 use std::collections::HashMap;
 use std::fs;
@@ -39,8 +40,9 @@ impl Drop for TempDir {
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("crate directory has a parent")
+        .ancestors()
+        .nth(2)
+        .expect("crate directory is two levels below the workspace root")
         .to_path_buf()
 }
 
@@ -48,17 +50,25 @@ fn unquote(value: &str) -> String {
     value.trim().trim_matches('"').to_string()
 }
 
-fn allowed_edges(root: &Path) -> HashMap<String, Vec<String>> {
+struct Crate {
+    path: String,
+    allows: Vec<String>,
+}
+
+fn allowed_edges(root: &Path) -> HashMap<String, Crate> {
     let path = root.join("config/architecture/dependencies.toml");
     let text = fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
     let mut edges = HashMap::new();
     let mut current = String::new();
+    let mut current_path = String::new();
     for line in text.lines() {
         let line = line.trim();
         if let Some(value) = line.strip_prefix("name =") {
             current = unquote(value);
-            edges.entry(current.clone()).or_default();
+            current_path = String::new();
+        } else if let Some(value) = line.strip_prefix("path =") {
+            current_path = unquote(value);
         } else if let Some(value) = line.strip_prefix("allows =") {
             assert!(!current.is_empty(), "allows without a crate name");
             let list = value.trim().trim_start_matches('[').trim_end_matches(']');
@@ -67,7 +77,15 @@ fn allowed_edges(root: &Path) -> HashMap<String, Vec<String>> {
                 .map(unquote)
                 .filter(|name| !name.is_empty())
                 .collect();
-            edges.insert(current.clone(), allowed);
+            let path = current_path.clone();
+            assert!(!path.is_empty(), "crate {current} has no path");
+            edges.insert(
+                current.clone(),
+                Crate {
+                    path,
+                    allows: allowed,
+                },
+            );
         }
     }
     edges
@@ -103,12 +121,12 @@ fn dependencies(manifest: &str) -> Vec<String> {
 fn check(root: &Path) -> Result<(), String> {
     let edges = allowed_edges(root);
     let mut violations = Vec::new();
-    for (crate_name, allowed) in &edges {
-        let manifest_path = root.join(crate_name).join("Cargo.toml");
+    for (crate_name, entry) in &edges {
+        let manifest_path = root.join(&entry.path).join("Cargo.toml");
         let manifest = fs::read_to_string(&manifest_path)
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", manifest_path.display()));
         for dependency in dependencies(&manifest) {
-            if edges.contains_key(&dependency) && !allowed.contains(&dependency) {
+            if edges.contains_key(&dependency) && !entry.allows.contains(&dependency) {
                 violations.push(format!("{crate_name} -> {dependency}"));
             }
         }
@@ -139,18 +157,18 @@ fn forbidden_dependency_is_rejected() {
         fixture.join("config/architecture/dependencies.toml"),
     )
     .expect("copy dependency table");
-    for name in ["plinth-domain", "plinth-app", "plinth-cli"] {
-        fs::create_dir_all(fixture.join(name)).expect("create crate directory");
+    for path in ["crates/domain", "crates/app", "crates/cli"] {
+        fs::create_dir_all(fixture.join(path)).expect("create crate directory");
         fs::copy(
-            root.join(name).join("Cargo.toml"),
-            fixture.join(name).join("Cargo.toml"),
+            root.join(path).join("Cargo.toml"),
+            fixture.join(path).join("Cargo.toml"),
         )
         .expect("copy manifest");
     }
 
-    let domain = fixture.join("plinth-domain/Cargo.toml");
+    let domain = fixture.join("crates/domain/Cargo.toml");
     let mut manifest = fs::read_to_string(&domain).expect("read domain manifest");
-    manifest.push_str("\n[dependencies]\nplinth-app = { path = \"../plinth-app\" }\n");
+    manifest.push_str("\n[dependencies]\nplinth-app = { path = \"../app\" }\n");
     fs::write(&domain, manifest).expect("write forbidden dependency");
 
     let error = check(fixture).expect_err("forbidden edge must be rejected");

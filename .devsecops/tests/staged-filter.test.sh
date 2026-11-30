@@ -195,7 +195,7 @@ check 'ci scans the same as pre-push' \
   "$(run_step "$repo" ci secrets)" '0|'
 
 repo=$(new_repo astgrep)
-mkdir -p "$repo/.devsecops/lib" "$repo/config/ast-grep/rules"   "$repo/config/ast-grep/tests" "$repo/plinth-domain/src"
+mkdir -p "$repo/.devsecops/lib" "$repo/config/ast-grep/rules"   "$repo/config/ast-grep/tests" "$repo/crates/domain/src"
 cp "$root/.devsecops/lib/staged.sh" "$repo/.devsecops/lib/staged.sh"
 cat > "$repo/config/ast-grep/sgconfig.yml" <<'EOF'
 ruleDirs:
@@ -209,7 +209,7 @@ language: rust
 severity: error
 message: 'No ignored tests.'
 files:
-  - 'plinth-*/**'
+  - 'crates/**'
 rule:
   kind: attribute_item
   regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
