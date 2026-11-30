@@ -1,6 +1,7 @@
 #!/bin/sh
 # Verify that the Claude Code and OpenCode agent roles stay in parity and
-# that both tools deny edits to protected files and git hook bypasses.
+# that both tools ask before editing protected files and deny git hook
+# bypasses.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -81,11 +82,11 @@ require_line() {
     fail "missing rule in ${file#"$root"/}: $line"
 }
 
-claude_deny() {
-  awk '
-    /"deny"[[:space:]]*:[[:space:]]*\[/ { in_deny = 1; next }
-    in_deny && /^[[:space:]]*\]/ { exit }
-    in_deny { print }
+claude_list() {
+  awk -v key="$1" '
+    $0 ~ "\"" key "\"[[:space:]]*:[[:space:]]*\\[" { in_list = 1; next }
+    in_list && /^[[:space:]]*\]/ { exit }
+    in_list { print }
   ' "$claude_settings"
 }
 
@@ -150,18 +151,31 @@ tdd-test-engineer
 rust-implementer
 EOF
 
-claude_deny > "$tmp/claude-deny"
+claude_list deny > "$tmp/claude-deny"
 [ -s "$tmp/claude-deny" ] ||
   fail "missing permissions.deny in .claude/settings.json"
+claude_list ask > "$tmp/claude-ask"
+[ -s "$tmp/claude-ask" ] ||
+  fail "missing permissions.ask in .claude/settings.json"
 
 require_deny() {
   grep -Fq -- "$1" "$tmp/claude-deny" ||
     fail "missing Claude Code deny rule: $1"
 }
 
+require_ask() {
+  grep -Fq -- "$1" "$tmp/claude-ask" ||
+    fail "missing Claude Code ask rule: $1"
+}
+
+# A deny rule beats an ask rule, so no edit rule may sit in the deny list.
+if grep -Fq 'Edit(' "$tmp/claude-deny"; then
+  fail "Claude Code denies edits that must only ask"
+fi
+
 while IFS= read -r path; do
   [ -n "$path" ] || continue
-  require_deny "\"Edit(./$path)\""
+  require_ask "\"Edit(./$path)\""
 done <<'EOF'
 AGENTS.md
 CLAUDE.md
@@ -184,6 +198,7 @@ done <<'EOF'
 Bash(git commit *--no-verify*)
 Bash(git commit -n *)
 Bash(git commit * -n *)
+Bash(git push *--no-verify*)
 Bash(git config *core.hooksPath*)
 Bash(git config *core.hookspath*)
 Bash(git -c core.hooksPath=* *)
@@ -196,7 +211,7 @@ EOF
 while IFS= read -r resource; do
   [ -n "$resource" ] || continue
   rule="{ \"action\": \"edit\", \"resource\": \"$resource\","
-  rule="$rule \"effect\": \"deny\" }"
+  rule="$rule \"effect\": \"ask\" }"
   require_line "$opencode_config" "$rule"
 done <<'EOF'
 AGENTS.md
@@ -222,6 +237,7 @@ done <<'EOF'
 git commit *--no-verify*
 git commit -n *
 git commit * -n *
+git push *--no-verify*
 git config *core.hooksPath*
 git config *core.hookspath*
 git -c core.hooksPath=* *
@@ -230,5 +246,11 @@ chmod *hooks/*
 rm *hooks/*
 mv *hooks/*
 EOF
+
+# Later rules win in OpenCode, so no edit rule may deny what must only ask.
+if grep -F '"action": "edit"' "$opencode_config" |
+  grep -Fq '"effect": "deny"'; then
+  fail "OpenCode denies edits that must only ask"
+fi
 
 ok "roles and permission rules are in parity"
