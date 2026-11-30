@@ -173,7 +173,7 @@ Fallbacks, if the surface grows or the maintenance picture changes:
 - pico-args and argh are not recommended: pico-args is stale, and argh
   needs its default features disabled and is pre-1.0.
 
-Issue #28 pins the exact lexopt version and its checksum-free source
+Issue #28 pins the exact lexopt version, and its checksum,
 through `Cargo.lock` and adds the parser module in `plinth-cli`.
 
 ## Consequences
