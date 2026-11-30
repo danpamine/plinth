@@ -6,7 +6,8 @@ root=${PROJECT_ROOT:?PROJECT_ROOT is not set}
 cd "$root" || exit 1
 # shellcheck source=../lib/staged.sh
 source "$root/.devsecops/lib/staged.sh"
-staged_skip_unless 'Rust files' '*.rs' 'sgconfig.yml' 'config/ast-grep/*'
+staged_skip_unless 'Rust files' '\.rs$' '^sgconfig\.yml$' \
+  '^config/ast-grep/.*$'
 config=config/ast-grep/sgconfig.yml
 rules_dir=config/ast-grep/rules
 tests_dir=config/ast-grep/tests

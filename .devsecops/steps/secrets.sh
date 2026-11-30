@@ -12,7 +12,7 @@ fi
 cd "$root" || exit 1
 # shellcheck source=../lib/staged.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/staged.sh"
-staged_skip_unless 'files' '*'
+staged_skip_unless 'files' '.*'
 
 scan() {
   gitleaks dir --no-banner --redact --report-format json --report-path - .

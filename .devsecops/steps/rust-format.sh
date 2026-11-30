@@ -5,6 +5,6 @@ set -u -o pipefail
 cd "${PROJECT_ROOT:?PROJECT_ROOT is not set}" || exit 1
 # shellcheck source=../lib/staged.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/staged.sh"
-staged_skip_unless 'Rust files' '*.rs' 'Cargo.toml' '*/Cargo.toml' \
-  'rust-toolchain.toml' 'rustfmt.toml' '.rustfmt.toml'
+staged_skip_unless 'Rust files' '\.rs$' '^Cargo\.toml$' '^.*/Cargo\.toml$' \
+  '^rust-toolchain\.toml$' '^rustfmt\.toml$' '^\.rustfmt\.toml$'
 exec cargo fmt --all -- --check
