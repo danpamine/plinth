@@ -81,6 +81,8 @@ assert_contains 'toolchain includes llvm-tools for coverage' \
 assert_contains 'workflow grants only read permission' "$text" \
   'contents: read'
 assert_contains 'workflow runs on pushes to main' "$text" 'push:'
+assert_contains 'workflow passes the push before SHA to the guard' "$text" \
+  'GUARD_BASE: ${{ github.event.before }}'
 assert_not_contains 'workflow never uses pull_request_target' "$text" \
   'pull_request_target'
 assert_not_contains 'workflow never installs rumdl with cargo' "$text" \
