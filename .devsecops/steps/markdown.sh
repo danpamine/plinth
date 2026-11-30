@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pipeline step: lint all Markdown with rumdl and markdownlint defaults.
-# ADR-005 chose the native binary; versions.toml records its version/hashes.
+# ADR-005 chose the native binary; tools.lock records its version/hashes.
 set -u -o pipefail
 
 root=${PROJECT_ROOT:?PROJECT_ROOT is not set}
@@ -14,8 +14,8 @@ fail() {
   exit 1
 }
 
-manifest=$root/versions.toml
-[[ -f $manifest ]] || fail 'missing versions.toml'
+manifest=$root/.devsecops/tools.lock
+[[ -f $manifest ]] || fail 'missing tools.lock'
 version=$(awk '
   /^\[tools\.rumdl\]$/ { in_section = 1; next }
   /^\[/ { in_section = 0 }
@@ -26,7 +26,7 @@ version=$(awk '
     exit
   }
 ' "$manifest")
-[[ -n $version ]] || fail 'versions.toml has no rumdl version'
+[[ -n $version ]] || fail 'tools.lock has no rumdl version'
 hash_count=$(awk '
   /^\[tools\.rumdl\.sha256\]$/ { in_section = 1; next }
   /^\[/ { in_section = 0 }
@@ -37,13 +37,13 @@ hash_count=$(awk '
   }
   END { print count + 0 }
 ' "$manifest")
-((hash_count >= 4)) || fail 'versions.toml needs one sha256 per platform'
+((hash_count >= 4)) || fail 'tools.lock needs one sha256 per platform'
 
 tool=${RUMDL:-rumdl}
 command -v "$tool" >/dev/null 2>&1 || fail 'rumdl is not installed'
 actual=$("$tool" version 2>/dev/null) || fail 'rumdl version could not be read'
 [[ $actual == "rumdl $version" ]] ||
-  fail "rumdl version '$actual' does not match versions.toml '$version'"
+  fail "rumdl version '$actual' does not match tools.lock '$version'"
 
 files=()
 configs=()

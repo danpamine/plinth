@@ -1,0 +1,12 @@
+# sha256 of the installed rumdl binary, not the release archive.
+# Digests come from the v0.3.10 release assets extracted on 2026-11-30.
+version = 1
+
+[tools.rumdl]
+version = "0.3.10"
+
+[tools.rumdl.sha256]
+x86_64-unknown-linux-gnu = "e78d9d4c761b5c724c6cb94b0249bccedfa4c6edaf3abb8bbc9abb12041e8e91"
+aarch64-unknown-linux-gnu = "41fd3009c7c45c31d244a6e1ce3d53299a133a98ebd82fb55229ac32bc99fcfd"
+x86_64-apple-darwin = "3ce8f3a0b38c1e5939a8cf5d454922f6872626f5e2a2ca790ddaf0ff254243ab"
+aarch64-apple-darwin = "8f83e83da95289220f03237358239e74f6a3dd2f3dc1cbc3c576dc2d36334e9a"
