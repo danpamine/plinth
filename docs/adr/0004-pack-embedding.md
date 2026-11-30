@@ -1,6 +1,6 @@
 # 0004 - Pack embedding
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-002, R-018, R-019, section 4 and section 5
@@ -83,11 +83,11 @@ plinth would use: `deterministic-timestamps` only, no compression and
 no debug mode. `cargo deny check` against the repository's `deny.toml`
 was run on the include_dir probe (probe package licensed MIT).
 
-| Approach | Graph | Runtime | Build-time | License |
-| --- | --- | --- | --- | --- |
-| include_dir (default) | 5 | 1 | 4 | MIT |
-| rust-embed (det. timestamps) | 25 | 5+ | 20+ | MIT |
-| build script | 0 | 0 | 0 | n/a |
+| Approach | Crates in normal graph | License |
+| --- | --- | --- |
+| include_dir (default) | 5 | MIT |
+| rust-embed (det. timestamps) | 25 | MIT |
+| build script | 0 | n/a |
 
 include_dir's single runtime crate is `include_dir`; its four
 build-time crates are `include_dir_macros`, `proc-macro2`, `quote`
@@ -122,8 +122,12 @@ the macro reruns.
 
 A build script can do better: it walks the tree and emits
 `cargo:rerun-if-changed` for the root and for every file and
-directory, so Cargo rebuilds when the tree changes. Emitting it only
-for the root directory is not enough for nested changes.
+directory, so Cargo rebuilds when the tree changes.
+
+A probe added a nested file with only `cargo:rerun-if-changed=packs`
+on the root. Cargo rebuilt and the count changed, so the root entry
+is enough on the pinned toolchain. Per-entry emission is still
+allowed, but it is not required.
 
 ### Fit
 
@@ -133,8 +137,9 @@ code. include_dir provides exactly that: a `Dir` with `files()`,
 does not compress or guess MIME types, which packs do not need.
 rust-embed provides more than is needed and carries features that must
 be disabled to keep the graph and the behaviour minimal. The build
-script works but reimplements a solved problem inside an adapter that
-is supposed to stay small.
+script is not a reimplementation of a solved problem: the same
+traversal rules are required by `FilesystemPackSource`, so they are
+written once and shared.
 
 The build script's traversal can be shared with `FilesystemPackSource`
 so the two do not drift: put the traversal (sorted by name, regular
@@ -147,16 +152,17 @@ price of choosing the build script.
 
 ## Recommendation
 
-Approve include_dir 0.7.x with its default feature set for the
-embedded pack source. It is the smallest option purpose-built for this
-job: one runtime crate, no runtime transitive dependency, no timestamp
-by default, sorted entries and paths normalised to `/`. Its rebuild
-tracking is weak on the stable toolchain, so a developer changing the
-embedded packs must touch a source file or run a clean build; if that
-becomes a problem, the build script is the fallback and its traversal
-can be shared with `FilesystemPackSource`. rust-embed stays the
-fallback if binary size or compression becomes a concern. Issue #28
-adds the adapter and pins the exact version through `Cargo.lock`.
+Approve a build script (`build.rs` in `plinth-cli`) for the embedded
+pack source, with its traversal shared with `FilesystemPackSource`. It
+adds zero crates, while include_dir adds five. It rebuilds when the
+pack tree changes, which include_dir does not do for an added file on
+the stable toolchain (probe). include_dir's last release is 2024-06-17.
+Lines in `build.rs` are not counted by the coverage gate (probe), so
+the 100% rule is not affected. The traversal rules have to be written
+for `FilesystemPackSource` anyway, so the build script does not add a
+new problem; it reuses the same function. include_dir stays the
+fallback if an external proc-macro is preferred. Issue #28 adds the
+adapter and pins nothing new, because no dependency is added.
 
 ## The `--packs-dir` option
 
@@ -204,6 +210,23 @@ not in the report, and the 100% gate stayed green. Lines in a build
 script are therefore not counted by the coverage step, while the
 step's annotation scan still covers `build.rs`.
 
+## Tests
+
+- The embedded registry is guarded by a test that
+  `EmbeddedPackSource` and `FilesystemPackSource` over
+  `crates/cli/packs` return identical file lists and bytes. Issue #28
+  adds it.
+
+## Clippy note
+
+A throwaway copy of the repository was given a shared module included
+in `build.rs` with `#[path]` and in the library. When the module
+exposed a public item that `build.rs` did not use, the clippy step
+failed with `dead_code` (`-D warnings`). When the module exposed one
+public function used fully by both sides, with private helpers used by
+that function, clippy stayed clean. The shared module therefore has
+one public entry point that both sides call.
+
 ## Consequences
 
 - `plinth-cli` gains one runtime crate (MIT, no runtime transitive
@@ -233,8 +256,10 @@ directory that contains one subdirectory per pack, each with a valid
 it is passed with `--packs-dir`, then `plinth new` can use it without
 changing Rust code." Trade-offs: one packs root concept, simple
 validation, and identical embedded and override layouts. The cost is
-that a developer iterating on one pack must provide a full packs root
-or symlink the other packs in.
+that a developer iterating on one pack must provide a full packs root.
+A checkout developer passes `--packs-dir crates/cli/packs`, which is
+already a complete root; a pack author outside the repository copies
+the tree.
 
 Option B - allow `--packs-dir` to point at a single pack directory: if
 the directory contains a `pack.toml` directly, it overrides only that
