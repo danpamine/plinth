@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Build binary
+        run: cargo build --workspace --locked
+      - name: Run tests
+        run: cargo test --workspace --locked
+
+  ci-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Install rumdl from tools.lock
+        run: |
+          set -euo pipefail
+          version=$(awk -F '"' '
+            /^\[tools\.rumdl\]$/ { in_section = 1; next }
+            /^\[/ { in_section = 0 }
+            in_section && /^version = / { print $2; exit }
+          ' .devsecops/tools.lock)
+          case $(uname -s) in
+            Linux) os=unknown-linux-gnu ;;
+            Darwin) os=apple-darwin ;;
+            *) echo "unsupported operating system" >&2; exit 1 ;;
+          esac
+          case $(uname -m) in
+            x86_64 | amd64) arch=x86_64 ;;
+            arm64 | aarch64) arch=aarch64 ;;
+            *) echo "unsupported CPU architecture" >&2; exit 1 ;;
+          esac
+          base="https://github.com/rvben/rumdl/releases/download/v$version"
+          curl -fsSL "$base/rumdl-v$version-$arch-$os.tar.gz" -o /tmp/rumdl.tar.gz
+          rm -rf /tmp/rumdl-bin
+          mkdir -p /tmp/rumdl-bin
+          tar -xzf /tmp/rumdl.tar.gz -C /tmp/rumdl-bin rumdl
+          chmod +x /tmp/rumdl-bin/rumdl
+          echo "RUMDL=/tmp/rumdl-bin/rumdl" >> "$GITHUB_ENV"
+      - name: Run ci pipeline
+        run: .devsecops/runner.sh ci
