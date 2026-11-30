@@ -144,7 +144,8 @@ engine_block() {
 
 engine_summary() {
   local total=${#ENGINE_IDS[@]} i id state bad=0
-  local elapsed=$((SECONDS - ENGINE_START))
+  local elapsed=$((SECONDS - ENGINE_START)) line
+  local -a failed_files
   printf '\n'
   header "summary: ${RUNNER_MODE:-?}"
   if ((total == 0)); then
@@ -168,9 +169,22 @@ engine_summary() {
     printf '  - BLOCKED steps did not run because a dependency did not pass.\n'
     for ((i = 0; i < total; i++)); do
       [[ ${ENGINE_STATE[$i]} == FAIL ]] || continue
+      id=${ENGINE_IDS[$i]}
+      if [[ $id == self-tests ]]; then
+        failed_files=()
+        while IFS= read -r line; do
+          failed_files+=("$line")
+        done < <(sed -n \
+          's/^self-tests: \(.*\.test\.sh\) failed$/\1/p' \
+          "$ENGINE_TMP/$id.out")
+        if ((${#failed_files[@]})); then
+          printf '\n--- %s (failing test files) ---\n' "${ENGINE_LABEL[$i]}"
+          printf '  %s\n' "${failed_files[@]}"
+        fi
+      fi
       printf '\n--- %s (last %d lines of output) ---\n' \
         "${ENGINE_LABEL[$i]}" "$ENGINE_TAIL_LINES"
-      tail -n "$ENGINE_TAIL_LINES" "$ENGINE_TMP/${ENGINE_IDS[$i]}.out" |
+      tail -n "$ENGINE_TAIL_LINES" "$ENGINE_TMP/$id.out" |
         sed 's/^/  /'
     done
   else
