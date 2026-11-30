@@ -319,6 +319,17 @@ without changing the dependency direction; it must not read files, the
 clock or the environment. The pack loader in `plinth-cli` supplies the
 template text.
 
+### Feature set
+
+The probe confirms that `if`, `for` and raw blocks work with
+`default-features = false` and `debug` only. Enabling `builtins`,
+`macros`, `multi_template` or `loop_controls` adds no crate to
+`cargo tree --edges normal`; each is a compile-time gate. The pack
+renderer needs none of them: no filters, and derived values such as the
+Java package directory are computed by plinth and passed as
+placeholders. This keeps templates to substitution, conditionals and
+raw blocks, and keeps the surface small and deterministic.
+
 ## Consequences
 
 - Rendering is a pure function of text and values, so the use case can
