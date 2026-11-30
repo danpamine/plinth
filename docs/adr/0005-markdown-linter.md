@@ -150,3 +150,12 @@ Observed on 2026-11-30. URLs are quoted, not pinned as versions.
 - rumdl README:
   <https://raw.githubusercontent.com/rvben/rumdl/main/README.md>
 - rumdl comparison: <https://rumdl.dev/markdownlint-comparison/>
+
+## Amendments
+
+- 2026-11-30: issue #13 recorded the rumdl pin in a root `versions.toml`
+  with the sha256 of each release tarball. Issue #15 replaced it with
+  `.devsecops/tools.lock`, now the single source of the pipeline tool
+  pins. The lock holds the sha256 of the extracted binary, which the
+  `tools-lock` step verifies in `ci`. The name `versions.toml` stays
+  reserved for the manifest of R-008.
