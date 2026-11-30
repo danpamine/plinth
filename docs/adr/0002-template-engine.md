@@ -24,12 +24,13 @@ implements rendering.
 R-003 fixes the marker as `{{ ... }}`. That marker cannot work. The core
 pack ships GitHub Actions workflows that use `${{ matrix.os }}`, Angular
 templates that use `{{ title }}`, and Bash scripts that use `[[ ... ]]`
-and `${#array[@]}`. The first is R-003's own marker, the second is the
-default Jinja mustache, the third is the default block marker, and the
-fourth contains the default comment marker `{#`. A pack file containing
-any of them would be read as template syntax. The marker is part of this
-decision, and changing it changes R-003. The owner approves that change;
-the proposed wording is in "Spec impact" below.
+and `${#array[@]}`. The first contains R-003's own marker, the second is
+the default Jinja mustache, the third is the Bash test syntax that rules
+out the `[[ ]]` candidate, and the fourth contains the default comment
+marker `{#`. A pack file containing any of them would be read as
+template syntax. The marker is part of this decision, and changing it
+changes R-003. The owner approves that change; the proposed wording is
+in "Spec impact" below.
 
 ## Marker collision survey
 
