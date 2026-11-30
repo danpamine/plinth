@@ -36,6 +36,14 @@ check_failure() {
   fi
 }
 
+hash_of() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{ print $1 }'
+  else
+    sha256sum "$1" | awk '{ print $1 }'
+  fi
+}
+
 assert_contains() {
   local name=$1 haystack=$2 needle=$3
   total=$((total + 1))
@@ -204,9 +212,31 @@ assert_contains 'deny names the banned crate' \
 shell_root=$tmp/shell-root
 mkdir -p "$shell_root/hooks/tests" || exit 1
 printf '#!/usr/bin/env bash\nexit 0\n' > "$shell_root/hooks/tests/mode.test.sh"
+
+# The real ci runner verifies tools.lock and the Markdown tool version.
+# Give it a stub rumdl and a matching lock so this test stays offline.
+fake_rumdl=$tmp/rumdl
+printf '#!/usr/bin/env bash\nprintf "rumdl 0.3.10\\n"\n' > "$fake_rumdl"
+chmod +x "$fake_rumdl" || exit 1
+fake_digest=$(hash_of "$fake_rumdl")
+fake_lock=$tmp/tools.lock
+cat > "$fake_lock" <<EOF
+version = 1
+
+[tools.rumdl]
+version = "0.3.10"
+
+[tools.rumdl.sha256]
+x86_64-unknown-linux-gnu = "$fake_digest"
+aarch64-unknown-linux-gnu = "$fake_digest"
+x86_64-apple-darwin = "$fake_digest"
+aarch64-apple-darwin = "$fake_digest"
+EOF
+
 output=$(
   cd "$root" || exit 1
   RUNNER_COLOR=never SELF_TESTS_ROOT="$shell_root" \
+    TOOLS_LOCK="$fake_lock" RUMDL="$fake_rumdl" \
     "$root/.devsecops/runner.sh" ci 2>&1
 )
 rc=$?

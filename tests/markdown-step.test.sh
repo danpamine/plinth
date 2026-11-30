@@ -8,7 +8,7 @@ export LC_ALL
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
 step=$root/.devsecops/steps/markdown.sh
 runner=$root/.devsecops/runner.sh
-manifest=$root/versions.toml
+manifest=$root/.devsecops/tools.lock
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-markdown.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -62,8 +62,10 @@ assert_not_contains() {
 
 # Static checks: the step and its version pin must exist before any fixture.
 check 'markdown step exists' "$([[ -f $step ]] && printf yes || printf no)" yes
-check 'versions manifest exists' \
+check 'tools.lock exists' \
   "$([[ -f $manifest ]] && printf yes || printf no)" yes
+check 'legacy versions manifest is removed' \
+  "$([[ -f $root/versions.toml ]] && printf present || printf absent)" absent
 if [[ -f $manifest ]]; then
   manifest_version=$(awk '
     /^\[tools\.rumdl\]$/ { in_section = 1; next }
@@ -75,7 +77,7 @@ if [[ -f $manifest ]]; then
       exit
     }
   ' "$manifest")
-  check 'manifest pins the accepted rumdl version' "$manifest_version" 0.3.10
+  check 'tools.lock pins the accepted rumdl version' "$manifest_version" 0.3.10
   hash_count=$(awk '
     /^\[tools\.rumdl\.sha256\]$/ { in_section = 1; next }
     /^\[/ { in_section = 0 }
@@ -86,7 +88,7 @@ if [[ -f $manifest ]]; then
     }
     END { print count + 0 }
   ' "$manifest")
-  check 'manifest has four platform hashes' "$hash_count" 4
+  check 'tools.lock has four platform hashes' "$hash_count" 4
 fi
 
 # Runner registration: derived from the real runner with stubbed steps.
@@ -107,7 +109,7 @@ check 'pre-commit registers markdown with the fast checks' \
 check 'pre-push never repeats markdown' "$(steps_of pre-push)" \
   'self-tests rust-build rust-clippy rust-deny coverage guard'
 check 'ci registers markdown with every step' "$(steps_of ci)" \
-  'self-tests rust-build rust-format markdown astgrep rust-clippy rust-deny coverage secrets sbom vulnerability guard'
+  'self-tests rust-build rust-format tools-lock markdown astgrep rust-clippy rust-deny coverage secrets sbom vulnerability guard'
 
 # The stub records arguments and reports any Markdown line over 80 columns.
 bin=$tmp/bin
@@ -133,10 +135,10 @@ exit "$status"
 EOF
 chmod +x "$bin/rumdl" || exit 1
 
-write_manifest() {
+write_lock() {
   local dir=$1 version=${2:-0.3.10}
-  mkdir -p "$dir" || exit 1
-  cat > "$dir/versions.toml" <<EOF
+  mkdir -p "$dir/.devsecops" || exit 1
+  cat > "$dir/.devsecops/tools.lock" <<EOF
 version = 1
 
 [tools.rumdl]
@@ -154,7 +156,7 @@ prepare_fixture() {
   local dir=$1 version=${2:-0.3.10}
   mkdir -p "$dir/.devsecops/lib" "$dir/docs" || exit 1
   cp "$root/.devsecops/lib/staged.sh" "$dir/.devsecops/lib/" || exit 1
-  write_manifest "$dir" "$version"
+  write_lock "$dir" "$version"
 }
 
 run_step() {
@@ -234,7 +236,7 @@ run_step "$mismatch" "$tmp/mismatch.log" "$tmp/mismatch.args"
 rc=$?
 check_failure 'a tool version mismatch fails the step' "$rc"
 assert_contains 'the mismatch is reported' \
-  "$(cat "$tmp/mismatch.log")" 'does not match versions.toml'
+  "$(cat "$tmp/mismatch.log")" 'does not match tools.lock'
 
 missing=$tmp/missing
 mkdir -p "$missing/.devsecops/lib" "$missing/docs" || exit 1
@@ -242,9 +244,9 @@ cp "$root/.devsecops/lib/staged.sh" "$missing/.devsecops/lib/" || exit 1
 printf '# Clean\n' > "$missing/docs/guide.md"
 run_step "$missing" "$tmp/missing.log" "$tmp/missing.args"
 rc=$?
-check_failure 'a missing manifest fails the step' "$rc"
+check_failure 'a missing tools.lock fails the step' "$rc"
 assert_contains 'the missing manifest is reported' \
-  "$(cat "$tmp/missing.log")" 'missing versions.toml'
+  "$(cat "$tmp/missing.log")" 'missing tools.lock'
 
 # The repository itself must satisfy MD013.
 long_lines=''
