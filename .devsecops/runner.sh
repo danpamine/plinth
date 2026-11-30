@@ -46,6 +46,8 @@ register_step 'pre-push ci' rust-build 'Rust build' '' \
   "$SCRIPT_DIR/steps/rust-build.sh"
 register_step 'pre-commit ci' rust-format 'Rust format' '' \
   "$SCRIPT_DIR/steps/rust-format.sh"
+register_step 'pre-commit ci' markdown 'Markdown lint' '' \
+  "$SCRIPT_DIR/steps/markdown.sh"
 register_step 'pre-commit ci' astgrep 'ast-grep' '' \
   "$SCRIPT_DIR/steps/astgrep.sh"
 register_step 'pre-push ci' rust-clippy 'Rust clippy' '' \
