@@ -62,6 +62,8 @@ register_step 'ci' sbom 'SBOM' '' \
   "$SCRIPT_DIR/steps/sbom.sh"
 register_step 'ci' vulnerability 'Vulnerability' '' \
   "$SCRIPT_DIR/steps/vulnerability.sh"
+register_step 'pre-push ci' guard 'Guard' '' \
+  "$SCRIPT_DIR/steps/guard.sh"
 
 engine_run
 exit $?
