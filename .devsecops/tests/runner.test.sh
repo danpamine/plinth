@@ -33,6 +33,16 @@ assert_contains() {
   esac
 }
 
+assert_not_contains() {
+  case $1 in
+    *"$2"*)
+      printf '  unexpected: %s\n' "$2" >&2
+      printf '%s\n' "$1" | sed 's/^/    /' >&2
+      exit 1
+      ;;
+  esac
+}
+
 assert_line_count() {
   local actual
   actual=$(printf '%s\n' "$1" | grep -Fc -- "$2" || true)
@@ -130,6 +140,15 @@ cat > "$tmp/steps/self-tests.sh" <<'STEP'
 printf 'self-tests: tests/alpha.test.sh failed\n' >&2
 printf 'self-tests: tests/zeta.test.sh failed\n' >&2
 printf 'self-tests: 2 test file(s) failed\n' >&2
+for ((i = 1; i <= 8; i++)); do
+  printf '[FAIL] fixture failure %d\n' "$i"
+  printf 'context %d-1\n' "$i"
+  printf 'context %d-2\n' "$i"
+  printf 'context %d-3\n' "$i"
+  printf 'context %d-4\n' "$i"
+  printf 'context %d-5\n' "$i"
+  printf 'context %d-6\n' "$i"
+done
 for ((i = 0; i < 40; i++)); do
   printf 'noise line %d\n' "$i"
 done
@@ -207,13 +226,30 @@ run_self_tests_graph() {
 }
 
 test_self_test_failure_names() {
-  local output status
+  local output status details
   output=$(run_self_tests_graph 2>&1)
   status=$?
   assert_status 1 "$status"
   assert_contains "$output" 'Shell self-tests (failing test files)'
   assert_contains "$output" 'tests/alpha.test.sh'
   assert_contains "$output" 'tests/zeta.test.sh'
+
+  details=$(
+    printf '%s\n' "$output" |
+      awk '/^--- Shell self-tests \(failing test files\) ---$/ {
+        inside = 1
+        next
+      }
+      /^--- Shell self-tests \(last/ { inside = 0 }
+      inside { print }'
+  )
+  assert_line_count "$details" '[FAIL] fixture failure' 7
+  assert_contains "$details" '[FAIL] fixture failure 1'
+  assert_contains "$details" 'context 1-5'
+  assert_not_contains "$details" 'context 1-6'
+  assert_contains "$details" 'context 7-3'
+  assert_not_contains "$details" 'context 7-4'
+  assert_not_contains "$details" '[FAIL] fixture failure 8'
 }
 
 test_dag() {

@@ -2,6 +2,8 @@
 # Versions and asset names come from the publishers' release pages.
 # gitleaks, trivy, cargo-deny and cargo-cyclonedx archives were checked
 # against the publishers' checksum files before extraction.
+# ast-grep and cargo-llvm-cov publish no checksum file; their hashes come
+# from the first download of the release assets.
 version = 1
 
 [tools.rumdl]

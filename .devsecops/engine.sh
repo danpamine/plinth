@@ -144,7 +144,7 @@ engine_block() {
 
 engine_summary() {
   local total=${#ENGINE_IDS[@]} i id state bad=0
-  local elapsed=$((SECONDS - ENGINE_START)) line
+  local elapsed=$((SECONDS - ENGINE_START)) line details
   local -a failed_files
   printf '\n'
   header "summary: ${RUNNER_MODE:-?}"
@@ -180,6 +180,19 @@ engine_summary() {
         if ((${#failed_files[@]})); then
           printf '\n--- %s (failing test files) ---\n' "${ENGINE_LABEL[$i]}"
           printf '  %s\n' "${failed_files[@]}"
+          details=$(awk -v limit=40 '
+            /^\[FAIL\]/ { tail = 6 }
+            tail > 0 {
+              print
+              tail--
+              printed++
+              if (printed >= limit) exit
+            }
+          ' "$ENGINE_TMP/$id.out")
+          if [[ -n $details ]]; then
+            printf '\n'
+            printf '%s\n' "$details" | sed 's/^/  /'
+          fi
         fi
       fi
       printf '\n--- %s (last %d lines of output) ---\n' \
