@@ -7,7 +7,7 @@ root=${PROJECT_ROOT:?PROJECT_ROOT is not set}
 cd "$root" || exit 1
 # shellcheck source=../lib/staged.sh
 source "$root/.devsecops/lib/staged.sh"
-staged_skip_unless 'Markdown files' '*.md' '*.markdown'
+staged_skip_unless 'Markdown files' '\.md$' '\.markdown$'
 
 fail() {
   printf 'markdown: %s\n' "$1" >&2

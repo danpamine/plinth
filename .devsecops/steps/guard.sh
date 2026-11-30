@@ -3,6 +3,12 @@
 # Signatures are checked against the allowed_signers snapshot in the guard
 # base, so a commit cannot authorize its own key. With --signer-key it prints
 # the allowed_signers line for a public key file.
+# A merge commit is checked with the combined diff (`--cc`): only a path
+# whose result differs from every parent is attributed to the merge. A
+# conflict resolution that takes one parent's version wholesale is not
+# listed, by design: that content already lives in a commit checked on
+# its own. Paths first introduced by the merge itself are listed and need
+# a signature, while clean merges stay unsigned as GitHub creates them.
 set -u -o pipefail
 
 fail() {
@@ -88,8 +94,16 @@ protected=(
 bad=0
 while IFS= read -r commit; do
   [[ -n $commit ]] || continue
-  changed=$(git diff-tree --no-commit-id --name-only -r "$commit" \
-    -- "${protected[@]}") || fail "cannot inspect commit $commit"
+  parent_line=$(git rev-list --parents -n 1 "$commit") ||
+    fail "cannot inspect commit $commit"
+  read -r -a parents <<< "$parent_line"
+  if (( ${#parents[@]} > 2 )); then
+    changed=$(git diff-tree --cc --no-commit-id --name-only -r "$commit" \
+      -- "${protected[@]}") || fail "cannot inspect commit $commit"
+  else
+    changed=$(git diff-tree --no-commit-id --name-only -r "$commit" \
+      -- "${protected[@]}") || fail "cannot inspect commit $commit"
+  fi
   [[ -n $changed ]] || continue
   if ! git -c gpg.ssh.allowedSignersFile="$allowed" \
     verify-commit --raw "$commit" >/dev/null 2>&1; then
@@ -98,7 +112,7 @@ while IFS= read -r commit; do
     printf '%s\n' "$changed" | sed 's/^/  /' >&2
     bad=1
   fi
-done < <(git log --no-merges --format=%H "$base_commit..HEAD")
+done < <(git log --format=%H "$base_commit..HEAD")
 
 ((bad == 0)) || fail 'protected files require an allowed signature'
 printf 'guard: protected changes are signed\n'

@@ -40,3 +40,5 @@ jobs:
         run: .devsecops/install-tools.sh
       - name: Run ci pipeline
         run: .devsecops/runner.sh ci
+        env:
+          GUARD_BASE: ${{ github.event.before }}

@@ -66,7 +66,7 @@ Protected paths:
 - `rust-toolchain.toml`
 - `deny.toml`
 
-The `guard` pipeline step enforces this list once it exists (milestone M0).
+The `guard` pipeline step enforces this list.
 
 ## Architecture
 

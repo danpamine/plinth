@@ -234,20 +234,105 @@ check_failure 'a missing allowed_signers fails the guard' "$rc"
 assert_contains 'missing allowed_signers is reported' \
   "$(cat "$tmp/no-signers.log")" 'missing allowed_signers'
 
+make_clean_merge() {
+  local dir=$1 branch=$2
+  git -C "$dir" checkout -q -b feature || exit 1
+  commit_protected "$dir" signed
+  git -C "$dir" checkout -q "$branch" || exit 1
+  printf 'main change\n' > "$dir/README.md" || exit 1
+  git -C "$dir" add README.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q \
+    -m 'docs(repo): main change' || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" merge --no-ff -q \
+    -m 'merge(feature): keep signature history' feature || exit 1
+}
+
+make_evil_merge() {
+  local dir=$1 branch=$2 kind=$3
+  git -C "$dir" checkout -q -b feature || exit 1
+  printf 'feature\n' > "$dir/README.md" || exit 1
+  git -C "$dir" add README.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q \
+    -m 'docs(repo): feature' || exit 1
+  git -C "$dir" checkout -q "$branch" || exit 1
+  printf 'main\n' > "$dir/README.md" || exit 1
+  git -C "$dir" add README.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q \
+    -m 'docs(repo): main' || exit 1
+  if GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" merge --no-ff \
+    -m 'merge(feature): protected edit' feature >/dev/null 2>&1; then
+    printf 'expected a conflicted merge in %s\n' "$dir" >&2
+    exit 1
+  fi
+  printf 'resolved\n' > "$dir/README.md" || exit 1
+  printf 'changed by the merge\n' > "$dir/AGENTS.md" || exit 1
+  git -C "$dir" add README.md AGENTS.md || exit 1
+  if [[ $kind == signed ]]; then
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+      -c user.signingkey="$key_a.pub" commit -q -S --no-edit || exit 1
+  else
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
+      commit -q --no-edit || exit 1
+  fi
+}
+
+make_wholesale_merge() {
+  local dir=$1 branch=$2
+  git -C "$dir" checkout -q -b feature || exit 1
+  printf '# Fixture\nfeature\n' > "$dir/AGENTS.md" || exit 1
+  git -C "$dir" add AGENTS.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+    -c user.signingkey="$key_a.pub" commit -q -S \
+    -m 'docs(agents): feature version' || exit 1
+  git -C "$dir" checkout -q "$branch" || exit 1
+  printf '# Fixture\nmain\n' > "$dir/AGENTS.md" || exit 1
+  git -C "$dir" add AGENTS.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+    -c user.signingkey="$key_a.pub" commit -q -S \
+    -m 'docs(agents): main version' || exit 1
+  if GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" merge --no-ff \
+    -m 'merge(feature): take one parent' feature >/dev/null 2>&1; then
+    printf 'expected a conflicted merge in %s\n' "$dir" >&2
+    exit 1
+  fi
+  printf '# Fixture\nfeature\n' > "$dir/AGENTS.md" || exit 1
+  git -C "$dir" add AGENTS.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
+    commit -q --no-edit || exit 1
+}
+
 merge=$tmp/merge
 merge_base=$(make_repo "$merge")
-default_branch=$(git -C "$merge" symbolic-ref --short HEAD) || exit 1
-git -C "$merge" checkout -q -b feature || exit 1
-commit_protected "$merge" signed
-git -C "$merge" checkout -q "$default_branch" || exit 1
-printf 'main change\n' > "$merge/README.md" || exit 1
-git -C "$merge" add README.md || exit 1
-GIT_CONFIG_GLOBAL=/dev/null git -C "$merge" commit -q -m 'docs(repo): main change' \
-  || exit 1
-GIT_CONFIG_GLOBAL=/dev/null git -C "$merge" merge --no-ff -q \
-  -m 'merge(feature): keep signature history' feature || exit 1
+merge_branch=$(git -C "$merge" symbolic-ref --short HEAD) || exit 1
+make_clean_merge "$merge" "$merge_branch"
 run_guard "$merge" "$merge_base" "$tmp/merge.log"
-check 'unsigned merge commit is ignored' "$?" '0'
+check 'a clean unsigned merge needs no signature' "$?" '0'
+
+evil=$tmp/evil-merge
+evil_base=$(make_repo "$evil")
+evil_branch=$(git -C "$evil" symbolic-ref --short HEAD) || exit 1
+make_evil_merge "$evil" "$evil_branch" unsigned
+run_guard "$evil" "$evil_base" "$tmp/evil-merge.log"
+rc=$?
+check_failure 'an unsigned merge with a protected edit fails the guard' "$rc"
+assert_contains 'the merge edit names the protected path' \
+  "$(cat "$tmp/evil-merge.log")" 'AGENTS.md'
+assert_contains 'the merge edit names the unsigned commit' \
+  "$(cat "$tmp/evil-merge.log")" 'unsigned or untrusted'
+
+signed_merge=$tmp/signed-merge
+signed_merge_base=$(make_repo "$signed_merge")
+signed_merge_branch=$(git -C "$signed_merge" symbolic-ref --short HEAD) || exit 1
+make_evil_merge "$signed_merge" "$signed_merge_branch" signed
+run_guard "$signed_merge" "$signed_merge_base" "$tmp/signed-merge.log"
+check 'a signed merge with a protected edit passes the guard' "$?" '0'
+
+wholesale=$tmp/wholesale-merge
+wholesale_base=$(make_repo "$wholesale")
+wholesale_branch=$(git -C "$wholesale" symbolic-ref --short HEAD) || exit 1
+make_wholesale_merge "$wholesale" "$wholesale_branch"
+run_guard "$wholesale" "$wholesale_base" "$tmp/wholesale.log"
+check 'a resolution taking one parent version passes the guard' "$?" '0'
 
 setup_runner() {
   local dir=$1 file

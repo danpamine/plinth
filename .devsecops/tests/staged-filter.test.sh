@@ -80,7 +80,7 @@ new_repo() {
   printf '%s' "$dir"
 }
 
-# helper <repo> <mode> <glob>...: runs staged_skip_unless in the repo and
+# helper <repo> <mode> <regex>...: runs staged_skip_unless in the repo and
 # prints "<exit code>|<output>"; "reached" means the step would run.
 helper() {
   local repo=$1 mode=$2 out rc
@@ -101,39 +101,45 @@ helper() {
 repo=$(new_repo helper)
 (cd "$repo" && printf '# t\n' > notes.md && git add notes.md)
 check 'pre-commit skips when only Markdown is staged' \
-  "$(helper "$repo" pre-commit '*.rs' 'Cargo.toml')" \
+  "$(helper "$repo" pre-commit '\.rs$' '^Cargo\.toml$')" \
   '10|no staged Rust files'
 check 'pre-push never skips for lack of staged files' \
-  "$(helper "$repo" pre-push '*.rs' 'Cargo.toml')" '0|reached'
+  "$(helper "$repo" pre-push '\.rs$' '^Cargo\.toml$')" '0|reached'
 check 'ci never skips for lack of staged files' \
-  "$(helper "$repo" ci '*.rs' 'Cargo.toml')" '0|reached'
+  "$(helper "$repo" ci '\.rs$' '^Cargo\.toml$')" '0|reached'
 check 'outside the runner a step runs whole' \
-  "$(helper "$repo" none '*.rs' 'Cargo.toml')" '0|reached'
+  "$(helper "$repo" none '\.rs$' '^Cargo\.toml$')" '0|reached'
 
 (cd "$repo" && mkdir -p crates/core/src && printf 'fn a() {}\n' > crates/core/src/lib.rs && git add crates)
 check 'a nested Rust file runs the step' \
-  "$(helper "$repo" pre-commit '*.rs')" '0|reached'
+  "$(helper "$repo" pre-commit '\.rs$')" '0|reached'
 
 repo=$(new_repo nested)
 (cd "$repo" && mkdir -p crates/x && printf '[package]\n' > crates/x/Cargo.toml && git add crates)
-check 'a nested manifest matches the */ glob' \
-  "$(helper "$repo" pre-commit 'Cargo.toml' '*/Cargo.toml')" '0|reached'
-check 'a nested manifest does not match the root-only glob' \
-  "$(helper "$repo" pre-commit 'Cargo.toml')" '10|no staged Rust files'
+check 'a nested manifest matches the nested pattern' \
+  "$(helper "$repo" pre-commit '^Cargo\.toml$' '^.*/Cargo\.toml$')" '0|reached'
+check 'a nested manifest does not match the root-only pattern' \
+  "$(helper "$repo" pre-commit '^Cargo\.toml$')" '10|no staged Rust files'
 
 repo=$(new_repo deleted)
 (cd "$repo" && git rm -q base.txt)
 check 'a deleted file does not count as staged' \
-  "$(helper "$repo" pre-commit '*')" '10|no staged Rust files'
+  "$(helper "$repo" pre-commit '.*')" '10|no staged Rust files'
 
 repo=$(new_repo empty)
 check 'nothing staged skips in pre-commit' \
-  "$(helper "$repo" pre-commit '*')" '10|no staged Rust files'
+  "$(helper "$repo" pre-commit '.*')" '10|no staged Rust files'
 
 notgit=$tmp/not-a-repo
 mkdir -p "$notgit"
 check 'when git cannot list the files the step runs' \
-  "$(helper "$notgit" pre-commit '*.rs')" '0|reached'
+  "$(helper "$notgit" pre-commit '\.rs$')" '0|reached'
+
+repo=$(new_repo invalid-pattern)
+(cd "$repo" && printf '# t\n' > notes.md && git add notes.md)
+invalid=$(helper "$repo" pre-commit '(')
+check 'an invalid pattern runs the step' "${invalid%%|*}" '0'
+assert_contains 'an invalid pattern reaches the step' "$invalid" 'reached'
 
 # run_step <repo> <mode> <step>: runs a real step with the stubs.
 run_step() {

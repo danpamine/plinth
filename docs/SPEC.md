@@ -134,7 +134,7 @@ check.
   and the runner rejects a `verify` mode. Given the three modes, then no step
   of `pre-commit` is registered in `pre-push`, and `ci` registers every step.
   Given only a Markdown file staged, then the Rust format step is skipped in
-  `pre-commit` and runs in `pre-push` and `ci`.
+  `pre-commit` and runs in `ci`.
 
 ### R-011 — Commit message hook
 
@@ -379,3 +379,5 @@ check.
   `plinth-` package names. Generated projects keep `docs/` for ADRs and
   reviews and get `specs/NNN-name/spec.md` for one spec per feature; plinth's
   own spec stays `docs/SPEC.md`.
+- 2026-11-30: R-010 acceptance matches the no-repetition rule: a step skipped
+  in `pre-commit` runs in `ci`, not in `pre-push`.
