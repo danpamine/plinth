@@ -154,7 +154,17 @@ fn dependencies(manifest: &str) -> Vec<String> {
         if let Some((key, value)) = line.split_once('=') {
             if plain {
                 let key = unquote(key);
-                result.push(inline_package(value).unwrap_or(key));
+                if let Some((name, field)) = key.split_once('.') {
+                    // A dotted key belongs to one dependency: the first
+                    // segment names it, and `package` overrides the name.
+                    if field == "package" {
+                        result.push(unquote(value));
+                    } else {
+                        result.push(name.to_string());
+                    }
+                } else {
+                    result.push(inline_package(value).unwrap_or(key));
+                }
             } else if let Some(index) = subtable
                 && unquote(key) == "package"
             {
@@ -300,6 +310,42 @@ fn forbidden_edge_with_a_renamed_dependency_is_rejected() {
         "crates/domain",
         "\n[dependencies]\n\
          app = { path = \"../app\", package = \"plinth-app\" }\n",
+    );
+    let error = forbidden_edge_error(temp.path());
+    assert!(error.contains("plinth-domain -> plinth-app"), "{error}");
+}
+
+#[test]
+fn forbidden_edge_with_a_dotted_workspace_key_is_rejected() {
+    let temp = fixture("dotted-workspace");
+    append_manifest(
+        temp.path(),
+        "crates/domain",
+        "\n[dependencies]\nplinth-app.workspace = true\n",
+    );
+    let error = forbidden_edge_error(temp.path());
+    assert!(error.contains("plinth-domain -> plinth-app"), "{error}");
+}
+
+#[test]
+fn forbidden_edge_with_a_dotted_path_key_is_rejected() {
+    let temp = fixture("dotted-path");
+    append_manifest(
+        temp.path(),
+        "crates/domain",
+        "\n[dependencies]\nplinth-app.path = \"../app\"\n",
+    );
+    let error = forbidden_edge_error(temp.path());
+    assert!(error.contains("plinth-domain -> plinth-app"), "{error}");
+}
+
+#[test]
+fn forbidden_edge_with_a_dotted_package_key_is_rejected() {
+    let temp = fixture("dotted-package");
+    append_manifest(
+        temp.path(),
+        "crates/domain",
+        "\n[dependencies]\napp.package = \"plinth-app\"\n",
     );
     let error = forbidden_edge_error(temp.path());
     assert!(error.contains("plinth-domain -> plinth-app"), "{error}");
