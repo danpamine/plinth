@@ -171,9 +171,9 @@ adapter and pins nothing new, because no dependency is added.
   subdirectory per pack (`core/`, `api-java/`, and so on), each with a
   `pack.toml` and a `files/` tree.
 - Port: `plinth-app` defines a pack source trait that returns packs.
-  `plinth-cli` implements it twice: `EmbeddedPackSource` over
-  `EMBEDDED_PACKS` and `FilesystemPackSource` rooted at the override
-  path.
+  `plinth-cli` implements it twice: `EmbeddedPackSource` over the
+  generated registry described in the first bullet, and
+  `FilesystemPackSource` rooted at the override path.
 - Precedence: when `--packs-dir <dir>` is given, `plinth-cli` uses
   `FilesystemPackSource` rooted there and does not read the embedded
   packs. When it is absent, it uses `EmbeddedPackSource`. There is no
@@ -239,7 +239,7 @@ one public entry point that both sides call.
   because the loader records files, not directories.
 - Symlinks in an override tree are rejected, so a development tree that
   relies on them must be materialised first.
-- Switching to a build script or to rust-embed later changes only the
+- Switching to include_dir or rust-embed later changes only the
   adapter; the port and the use case stay the same.
 
 ## Spec impact
