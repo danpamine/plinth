@@ -125,27 +125,39 @@ Only the single underscore appears, in `allowed_signers`. Every other
 candidate is zero today, so the choice turns on shell and operating
 system safety and on future conventions, not on hits.
 
-Three options:
+Four options:
 
-1. Use the content marker in names too: `files/apps/<% project %>/`.
+1. Use the content marker in names too: `files/apps/<%project%>/`.
    One syntax and zero hits, but the pack tree stores `<`, `>`, `%`,
    and every shell walk over it has to quote the path.
-2. Use a separate filename-safe marker: `files/apps/@@ project @@/`.
-   `@` is not special to POSIX shells, globbing, brace expansion or
-   Make, and it is valid on Windows. It is distinct from the content
-   marker and from `{{ }}`, `${{ }}` and `[[ ]]`. The cost is a second
-   syntax and a second engine environment.
-3. Keep the pack tree neutral and map paths in `pack.toml`:
-   `files/apps/README.md` targets `apps/<% project %>/README.md`.
-   Names stay ordinary, at the cost of one manifest entry per file and
-   a tree that no longer mirrors the output.
+2. Use a separate `@@` marker with a second template environment:
+   `files/apps/@@project@@/`. That environment uses `@@` for variables,
+   `@@%`/`%@@` for blocks and `@@#`/`#@@` for comments. `@` is not
+   special to POSIX shells, globbing, brace expansion or Make, and it
+   is valid on Windows. The cost is a second syntax, a second
+   environment and control tags inside paths.
+3. Use plain substitution of known `@@name@@` tokens:
+   `files/apps/@@project@@/`. There is no second environment; a scanner
+   replaces each known token and fails on an unknown or leftover `@@`.
+   The cost is that a name cannot contain a block or a comment, so a
+   conditional directory stays in `pack.toml`.
+4. Keep the pack tree neutral and map paths in `pack.toml`:
+   `files/apps/README.md` targets `apps/<%project%>/README.md`. Names
+   stay ordinary, at the cost of one manifest entry per file and a tree
+   that no longer mirrors the output.
 
-Option 2 is recommended: `@@ name @@` in names and `<% name %>` in
-contents, with a second environment whose variable delimiters are `@@`
-and `@@`, block delimiters `@@%` and `%@@`, and comment delimiters
-`@@#` and `#@@`. All three name starts begin with `@@`, so one path
-guard covers them. Option 3 is the fallback if the owner wants a single
-marker. The owner decides.
+Options 2 and 3 share the `@@project@@` convention, so the pack path has
+no spaces and the path guard is the same. The probe shows that option 2
+works: the engine accepts identical start and end delimiters and picks
+`@@%` over `@@`. Option 3 is still simpler. It has one grammar
+(`@@` + name + `@@`), one failure mode (an unknown or leftover token),
+no second parse path and no control syntax in a file name. File names
+do not need conditionals; a file that exists only for some inputs is
+already a `pack.toml` concern.
+
+Option 3 is recommended, with option 2 as the fallback if a pack needs a
+conditional path segment. Option 4 is the single-marker fallback. The
+owner decides.
 
 The future packs do not make this closer. A TypeScript pack may use
 Jest folders such as `__tests__`, a router may use `[id]`, and npm keeps
@@ -166,11 +178,17 @@ A Jinja2 implementation in Rust by the author of Jinja2 and Flask.
 3.1.0 on 2026-11-07; repository pushed 2026-11-29; 25 releases in the
 last 12 months; Apache-2.0; MSRV 1.70. It renders runtime strings and
 named templates, does not escape output by default, and its map value is
-a `BTreeMap` unless `preserve_order` is enabled. Custom delimiters and
-raw blocks are core in 3.x; the `custom_syntax` feature of 2.x no longer
-exists. `UndefinedBehavior::Strict` fails on an unknown placeholder
-and, with the `debug` feature, names it. With `default-features = false`
-and `debug` it pulls no other crate.
+a `BTreeMap` unless the `preserve_order` feature is enabled. Custom
+delimiters and raw blocks are core in 3.x; the `custom_syntax` feature
+of 2.x no longer exists. Strict undefined handling fails on an unknown
+placeholder and, with the `debug` feature, names it. With
+`default-features = false` and `debug` it pulls no other crate. A
+throwaway probe of that exact feature set, run on 2026-11-30 in a
+temporary directory outside the repository, exercised the content
+syntax, the raw block, the literal pass-through, the trailing-newline
+setting, strict undefined handling, both `@@project@@` and
+`@@ project @@`, and the `@@`/`@@%` name environment, and every check
+passed.
 
 ### tera
 
@@ -179,8 +197,8 @@ months; MIT; repository pushed 2026-11-26. The 2.x line has no default
 features and pulls only `serde` (two crates with `serde_core`). It
 supports custom delimiters, renders runtime strings, errors on an
 unknown variable, and its context is a `BTreeMap`. Auto-escaping is a
-parameter of `render_str` and a suffix list for `render`; both must be
-disabled for `.xml` and `.html` pack files.
+render setting and a suffix list; both must be disabled for `.xml` and
+`.html` pack files.
 
 ### handlebars
 
@@ -226,11 +244,11 @@ is an ordered list, so neither variable iteration nor file order depends
 on a hash seed. For all four the output is a byte function of the
 template and the values, which is what R-018 needs.
 
-Two settings are required with minijinja: `keep_trailing_newline(true)`,
-because the default strips one trailing newline, and `trim_blocks` and
-`lstrip_blocks` set explicitly to `false` so a future default change
-cannot alter whitespace. handlebars needs a no-op escape function and
-strict mode; tera needs its auto-escaping suffixes cleared.
+Two settings are required with minijinja: the trailing newline is kept,
+because the default strips one, and block trimming and left stripping
+are disabled explicitly, so a future default change cannot alter
+whitespace. handlebars needs a no-op escape function and strict mode;
+tera needs its auto-escaping suffixes cleared.
 
 ### Dependency weight
 
@@ -269,29 +287,31 @@ syntax rules out handlebars, which cannot change delimiters, and leaves
 minijinja and tera.
 
 For both survivors, an unknown placeholder is an error that names it,
-which satisfies the second acceptance criterion of issue #26. Both can
-render a file name and a file content. Both keep `${{ }}`, `{{ }}` and
-`${#...}` as literal text with the chosen syntax. The separate `@@`
-name syntax needs a second environment in either engine, so it does not
-separate them.
+which satisfies the second acceptance criterion of issue #26. Both
+render a file content, and both keep `${{ }}`, `{{ }}` and `${#...}` as
+literal text with the chosen syntax. Names are handled by the
+engine-independent `@@name@@` scanner, so they do not separate the two
+engines.
 
 minijinja fits better on the details: with `default-features = false`
 and `debug` it adds no crate, it does not escape unless a callback is
-installed, it passes values without `serde` (`Value::from_pairs`), and
-its MSRV is lower. tera's `render` escapes `.html` and `.xml` by
-default, so a Maven POM or an Angular template would be corrupted unless
-that list is cleared; that is a setting to remember, not a defect, but
-it is one more way to get the wrong bytes.
+installed, it accepts the placeholder map without `serde`, and its MSRV
+is lower. tera escapes `.html` and `.xml` by default, so a Maven POM
+or an Angular template would be corrupted unless that list is cleared;
+that is a setting to remember, not a defect, but it is one more way to
+get the wrong bytes.
 
 ## Recommendation
 
-Approve minijinja 3.x with the `<%` family for contents, the `@@` family
-for names, and amend R-003 as proposed below. It is the only candidate
-that is runtime-driven, delimiter-configurable, adds no crate with the
-planned feature set, is deterministic without configuration and is
-strict on unknown placeholders. tera 2.x is the fallback if minijinja's
-release churn becomes a problem; its cost is two crates and the
-auto-escaping setting.
+Approve minijinja 3.x with the `<%` family for contents, plain
+`@@name@@` tokens for names, and amend R-003 as proposed below. It is
+the only candidate that is runtime-driven, delimiter-configurable, adds
+no crate with the planned feature set, is deterministic without
+configuration and is strict on unknown placeholders. Names are
+substituted by a small strict scanner, not a second template
+environment; conditional files stay in `pack.toml`. tera 2.x is the
+fallback if minijinja's release churn becomes a problem; its cost is
+two crates and the auto-escaping setting.
 
 The engine goes behind a small pure module that takes the template text
 and the placeholder map. It may sit in `plinth-domain` or `plinth-app`
@@ -319,13 +339,15 @@ template text.
 - The pack writer must not use these markers for anything else: `<%` in
   a file content outside a raw block, and `@@` in a path outside a
   placeholder. A pack test scans every embedded pack file outside raw
-  blocks for `<%` and renders every pack path with a fixture map,
-  failing on a leftover `@@` or an unknown name; issue #26 adds it. The
-  test covers only the embedded pack files, not plinth's own docs: this
-  ADR and the spec quote the markers on purpose.
-- File names use a second syntax, so the renderer needs two configured
-  environments and a path guard that rejects `..`, a leading `/` and a
-  NUL byte in a rendered name.
+  blocks for `<%` and every pack path for `@@name@@` tokens, failing on
+  an unknown token; issue #26 adds it. The test covers only the
+  embedded pack files, not plinth's own docs: this ADR and the spec
+  quote the markers on purpose.
+- File names use a plain `@@name@@` scanner, so there is no second
+  template environment. An unknown or leftover token is an error, and
+  the path guard rejects `..`, a leading `/` and a NUL byte in a
+  rendered name. A conditional directory cannot be expressed in a name;
+  that stays in `pack.toml`.
 - Issue #26 must be updated: its first acceptance criterion still says
   `{{`, and it does not mention the name marker.
 - The exact version and its checksum come from Cargo at implementation
@@ -339,18 +361,17 @@ template text.
 proposes the text.
 
 - **Requirement:** Placeholders (project name, root package, locales,
-  signer) are `<% ... %>` markers in file contents and `@@ ... @@`
+  signer) are `<% ... %>` markers in file contents and `@@name@@`
   markers in file names, rendered into the generated tree.
 - **Acceptance:** Given `plinth new demo` with the core pack, a literal
   search for `<%` finds nothing in any generated file, and a literal
   search for `@@` finds nothing in any generated file name. The core
   pack emits no literal `<%`; a future pack that does, through a raw
-  block, is verified by the strict render, which fails on any
-  placeholder that is not in the map.
+  block, is verified by that pack's golden test.
 
-The change log gains one line for each new marker. If the owner prefers
-one marker everywhere, the fallback is the content marker in names and
-the same acceptance with `<%` covering both.
+The change log gains one change-log entry for the R-003 amendment. If
+the owner prefers one marker everywhere, the fallback is the content
+marker in names and the same acceptance with `<%` covering both.
 
 ## Sources
 
