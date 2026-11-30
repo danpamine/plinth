@@ -1,6 +1,6 @@
 # 0002 - Template engine
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-002, R-003, R-018, section 5 Q7
@@ -156,8 +156,8 @@ do not need conditionals; a file that exists only for some inputs is
 already a `pack.toml` concern.
 
 Option 3 is recommended, with option 2 as the fallback if a pack needs a
-conditional path segment. Option 4 is the single-marker fallback. The
-owner decides.
+conditional path segment. Options 1 and 4 are the single-marker
+fallbacks. The owner decides.
 
 The future packs do not make this closer. A TypeScript pack may use
 Jest folders such as `__tests__`, a router may use `[id]`, and npm keeps
@@ -359,6 +359,12 @@ raw blocks, and keeps the surface small and deterministic.
   the path guard rejects `..`, a leading `/` and a NUL byte in a
   rendered name. A conditional directory cannot be expressed in a name;
   that stays in `pack.toml`.
+- A conditional on a flag missing from the map is an error (strict
+  undefined), so `pack.toml` declares every flag and plinth always
+  passes it, true or false.
+- Block trimming and left stripping are off, so a block tag alone on a
+  line leaves its line break and indentation in the output; pack authors
+  place tags accordingly and the golden test catches mistakes.
 - Issue #26 must be updated: its first acceptance criterion still says
   `{{`, and it does not mention the name marker.
 - The exact version and its checksum come from Cargo at implementation
@@ -380,9 +386,10 @@ proposes the text.
   pack emits no literal `<%`; a future pack that does, through a raw
   block, is verified by that pack's golden test.
 
-The change log gains one change-log entry for the R-003 amendment. If
-the owner prefers one marker everywhere, the fallback is the content
-marker in names and the same acceptance with `<%` covering both.
+The change log gains one entry for the R-003 amendment. If the owner
+prefers one marker everywhere, the single-marker fallbacks are option 1
+(the content marker in names) and option 4 (a neutral pack tree mapped
+in `pack.toml`), with the same acceptance using `<%` for both.
 
 ## Sources
 
