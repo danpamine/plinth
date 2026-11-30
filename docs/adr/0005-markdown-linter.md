@@ -1,6 +1,6 @@
 # 0005 - Markdown linter
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-008, R-010, R-023, section 5 Q7
@@ -113,9 +113,6 @@ disabled rule or a raised limit fails, and that repository Markdown
 passes. Before the step lands, compare its diagnostics with CLI2 on the
 repository and a long-line fixture; if parity cannot be enforced, keep
 CLI2 as the fallback and return here for a new decision.
-
-Owner approval is pending: the owner approves or rejects this ADR
-(PF-008). Status stays `proposed` until that verdict is recorded.
 
 ## Consequences
 
