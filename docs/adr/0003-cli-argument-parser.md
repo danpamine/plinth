@@ -1,6 +1,6 @@
 # 0003 - CLI argument parser
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-001, R-002, R-006, section 5 and section 7 Q7
@@ -43,6 +43,10 @@ It adds one crate and zero transitive dependencies. It exposes a
 clusters, `--opt=value` and missing values, and turns unknown arguments
 into errors. It generates no help text and has no derive macro.
 
+Its source declares
+`#![forbid(unsafe_code)]`; a grep of `src/` finds `unsafe` only in two
+comments, both in explanatory notes.
+
 ### pico-args
 
 An ultra-simple parser. 0.5.0 on 2022-06-04; repository pushed
@@ -84,7 +88,7 @@ clap and bpaf are the most active (releases in November 2026). argh
 and lexopt are stable but slow moving (last releases March and February
 2026). pico-args is stale: no release since 2022 and no repository
 push since 2023. None of the six is archived. Pre-1.0 status applies to
-argh, bpaf and lexopt.
+argh, bpaf, lexopt and pico-args.
 
 ### Dependency weight
 
@@ -132,15 +136,33 @@ validation and subcommand dispatch:
 - clap gives the richest help, suggestions and validation, at the
   highest dependency cost.
 
+Validation timing is the same for every parser: `--api` names a stack that
+is pack data (R-002), and that name is only meaningful once `--packs-dir`
+is resolved, so any parser can only collect the string and plinth validates
+it afterwards. A derive enum would not remove that work.
+
+What lexopt gives up: generated help, suggestions and shell completion.
+Help and error text are hand-written in `plinth-cli` and covered by tests.
+
 ## Recommendation
 
-Approve lexopt 0.3.x for the parser. It is the only candidate that adds
-no transitive dependency and no proc-macro, passes `cargo deny` cleanly
-on the repository's existing policy, is MIT (already allowed) and has no
-`unsafe` code. Its stream model is a good fit for a command surface of
-two subcommands: dispatch is an explicit `match`, help and error text
-are written in `plinth-cli` and covered by tests, and the adapter stays
-small and readable.
+Approve lexopt 0.3.x for the parser. It is the smallest maintained
+option that still provides a parser: one crate, zero transitive
+dependencies and zero proc-macros, after excluding pico-args for being
+unmaintained and the no-dependency option for lacking a parser. It
+passes `cargo deny` cleanly on the repository's existing policy, is MIT
+(already allowed) and forbids unsafe code (see the lexopt candidate).
+Its stream model is a good fit for a command surface of two subcommands:
+dispatch is an explicit `match`, help and error text are written in
+`plinth-cli` and covered by tests, and the adapter stays small and
+readable.
+
+lexopt wins over having no dependency because `std::env::args` yields
+`String` and panics when an argument is not valid UTF-8, while lexopt
+works on `OsString`. That matters for `--packs-dir` and `--signer-key`,
+which take paths. Short clusters, `--opt=value` and missing values would
+otherwise be reimplemented in `plinth-cli` and covered to 100% line
+coverage (R-024).
 
 Fallbacks, if the surface grows or the maintenance picture changes:
 
