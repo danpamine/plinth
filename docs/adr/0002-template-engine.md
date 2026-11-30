@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-11-30
 - Deciders: danpamine
-- Spec: docs/SPEC.md R-002, R-003, R-018, section 5 Q7
+- Spec: docs/SPEC.md R-002, R-003, R-018, section 5 and section 7 Q7
 - Rules: PF-008 (owner decides), PF-009 (written reason)
 
 ## Context
