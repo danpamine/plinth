@@ -1,5 +1,7 @@
-# sha256 of the installed rumdl binary, not the release archive.
-# Digests come from the v0.3.10 release assets extracted on 2026-11-30.
+# sha256 of the extracted tool binary, not the release archive.
+# Versions and asset names come from the publishers' release pages.
+# gitleaks, trivy, cargo-deny and cargo-cyclonedx archives were checked
+# against the publishers' checksum files before extraction.
 version = 1
 
 [tools.rumdl]
@@ -10,3 +12,58 @@ x86_64-unknown-linux-gnu = "e78d9d4c761b5c724c6cb94b0249bccedfa4c6edaf3abb8bbc9a
 aarch64-unknown-linux-gnu = "41fd3009c7c45c31d244a6e1ce3d53299a133a98ebd82fb55229ac32bc99fcfd"
 x86_64-apple-darwin = "3ce8f3a0b38c1e5939a8cf5d454922f6872626f5e2a2ca790ddaf0ff254243ab"
 aarch64-apple-darwin = "8f83e83da95289220f03237358239e74f6a3dd2f3dc1cbc3c576dc2d36334e9a"
+
+[tools.ast-grep]
+version = "0.51.3"
+
+[tools.ast-grep.sha256]
+x86_64-unknown-linux-gnu = "9abc33cdb0e75c909bead3cefb94deccb1e4d71751392ff5f5bff7d1d09d6861"
+aarch64-unknown-linux-gnu = "9993c283496aff4e1bddebb7daad08d2536ca333fee9ba3a506357d1fa89cab4"
+x86_64-apple-darwin = "c1b27353b20ecddab8c7b980687e24eb37a89488117707725f8c377fe83396a5"
+aarch64-apple-darwin = "692f48460b123f3abb00e86f85dcbf72ce963d91bd66e8e0372a2f6bf7089c60"
+
+[tools.gitleaks]
+version = "8.30.1"
+
+[tools.gitleaks.sha256]
+x86_64-unknown-linux-gnu = "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509"
+aarch64-unknown-linux-gnu = "00e91bbe655bd7c47753e8cfe61cb76ea1a5d7e7702fe161ee40102b46b3823b"
+x86_64-apple-darwin = "cee01fea7173f1b779dff188e1c26ecbcb4027d394acc573b23aaf0be260e291"
+aarch64-apple-darwin = "ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f"
+
+[tools.trivy]
+version = "0.76.2"
+
+[tools.trivy.sha256]
+x86_64-unknown-linux-gnu = "6a972c69606c7b3ea4c6bdcc6fc9332ea9ad38381624310c1e85cc77345909f3"
+aarch64-unknown-linux-gnu = "7844c3851b28470b6d7f0975fa0b3262c5b2272c9a54a91f522801bb8926f51f"
+x86_64-apple-darwin = "d92df6dbfad2bc30e05e10508d43cdbc43f1e8553285f9d04473a10545f2e928"
+aarch64-apple-darwin = "7a15c426f963473a485a4f315e21f8e2c881269d500bf0de35da13a4421fa108"
+
+[tools.cargo-deny]
+version = "0.22.2"
+
+[tools.cargo-deny.sha256]
+# The publisher ships musl binaries for Linux; they run on glibc hosts.
+x86_64-unknown-linux-gnu = "da62dad53fba572b3757248afee158e1d9e235f87d4e4956bf6d197ee9d6abc2"
+aarch64-unknown-linux-gnu = "088fd254e43afea120a9789fa78ab7cbed4f1c5267bdef0313c993c93a8aa927"
+aarch64-apple-darwin = "266eef18b69cb21ae89440f0efb5ca7c0d01da72fdba1a414368bd470d7f60d3"
+# No x86_64-apple-darwin asset exists in this release.
+
+[tools.cargo-llvm-cov]
+version = "0.9.2"
+
+[tools.cargo-llvm-cov.sha256]
+x86_64-unknown-linux-gnu = "f4cab33830d5cd1a90cde830765a11c3eb8711cf189015602b7070b02f9c9f0a"
+aarch64-unknown-linux-gnu = "23eb60f8caa5ea3fb9ce4dc28996e29d4c3d34f8f975cc54ee8b0582bf88f3d2"
+x86_64-apple-darwin = "761bba8aae37bee616e56c7a6dd724b0afa8d8a481cd1a1cf7525c5427cac6d5"
+aarch64-apple-darwin = "56051d81dbd80214b13d9ed45a7fbc46f23489a3e31a470b91e0bd8c07db9942"
+
+[tools.cargo-cyclonedx]
+version = "0.5.10"
+
+[tools.cargo-cyclonedx.sha256]
+x86_64-unknown-linux-gnu = "5f428d2accd14bda6ae8d95efccda5d921a3562c526c170c3715e2251b560e57"
+aarch64-unknown-linux-gnu = "b19205b4605a97915da0e37e517b7ba2c9e63199c1022eedd391b4a0383144c3"
+x86_64-apple-darwin = "6532f34a3b40012f6d8dcc35f0d14cd4bfad2fa051da030ed0cb55520d54cf7c"
+aarch64-apple-darwin = "7fac9b2f65f4849ba818b747e7f5a389e8158a219d9ee0698bbbb96d04827619"

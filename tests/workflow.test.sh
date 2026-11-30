@@ -6,6 +6,8 @@ export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
 workflow=$root/.github/workflows/ci.yml
+toolchain=$root/rust-toolchain.toml
+installer=$root/.devsecops/install-tools.sh
 agents=$root/AGENTS.md
 guard=$root/.devsecops/steps/guard.sh
 
@@ -62,12 +64,20 @@ assert_contains 'workflow runs the tests' "$text" 'cargo test'
 assert_contains 'workflow runs the ci pipeline' "$text" \
   '.devsecops/runner.sh ci'
 assert_contains 'workflow fetches the guard base' "$text" 'fetch-depth: 0'
-assert_contains 'workflow reads the tool version from tools.lock' "$text" \
-  '.devsecops/tools.lock'
+assert_contains 'workflow calls the tools installer' "$text" \
+  '.devsecops/install-tools.sh'
+assert_not_contains 'workflow has no inline download' "$text" 'curl'
+assert_not_contains 'workflow has no inline lock parsing' "$text" 'awk'
+check 'installer exists' \
+  "$([[ -f $installer ]] && printf yes || printf no)" yes
+assert_contains 'installer reads tools.lock' "$(cat "$installer")" \
+  'tools.lock'
 assert_not_contains 'workflow has no hard-coded tool version' "$text" '0.3.10'
 assert_not_contains 'workflow has no hard-coded Rust version' "$text" '1.99.1'
-assert_contains 'workflow reads the toolchain from rust-toolchain.toml' \
-  "$text" 'rustup show'
+assert_contains 'workflow installs the pinned toolchain with rustup' \
+  "$text" 'rustup install'
+assert_contains 'toolchain includes llvm-tools for coverage' \
+  "$(cat "$toolchain")" 'llvm-tools'
 assert_contains 'workflow grants only read permission' "$text" \
   'contents: read'
 assert_contains 'workflow runs on pushes to main' "$text" 'push:'

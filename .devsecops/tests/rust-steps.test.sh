@@ -213,30 +213,46 @@ shell_root=$tmp/shell-root
 mkdir -p "$shell_root/hooks/tests" || exit 1
 printf '#!/usr/bin/env bash\nexit 0\n' > "$shell_root/hooks/tests/mode.test.sh"
 
-# The real ci runner verifies tools.lock and the Markdown tool version.
-# Give it a stub rumdl and a matching lock so this test stays offline.
-fake_rumdl=$tmp/rumdl
-printf '#!/usr/bin/env bash\nprintf "rumdl 0.3.10\\n"\n' > "$fake_rumdl"
-chmod +x "$fake_rumdl" || exit 1
-fake_digest=$(hash_of "$fake_rumdl")
+# The real ci runner verifies every locked tool and the Markdown tool version.
+# Give it stub binaries and a matching lock so this test stays offline.
+fake_bin=$tmp/fake-bin
+mkdir -p "$fake_bin" || exit 1
+tools=(rumdl ast-grep gitleaks trivy cargo-deny cargo-llvm-cov cargo-cyclonedx)
+versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10)
+platforms=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+  x86_64-apple-darwin aarch64-apple-darwin)
+digests=()
+for i in "${!tools[@]}"; do
+  binary=$fake_bin/${tools[$i]}
+  if [[ ${tools[$i]} == rumdl ]]; then
+    printf '#!/usr/bin/env bash\nprintf "rumdl 0.3.10\\n"\n' > "$binary"
+  else
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$binary"
+  fi
+  chmod +x "$binary" || exit 1
+  digests[$i]=$(hash_of "$binary")
+done
 fake_lock=$tmp/tools.lock
-cat > "$fake_lock" <<EOF
-version = 1
-
-[tools.rumdl]
-version = "0.3.10"
-
-[tools.rumdl.sha256]
-x86_64-unknown-linux-gnu = "$fake_digest"
-aarch64-unknown-linux-gnu = "$fake_digest"
-x86_64-apple-darwin = "$fake_digest"
-aarch64-apple-darwin = "$fake_digest"
-EOF
+{
+  printf 'version = 1\n'
+  for i in "${!tools[@]}"; do
+    name=${tools[$i]}
+    printf '\n[tools.%s]\nversion = "%s"\n' "$name" "${versions[$i]}"
+    printf '\n[tools.%s.sha256]\n' "$name"
+    for platform in "${platforms[@]}"; do
+      if [[ $name == cargo-deny && $platform == x86_64-apple-darwin ]]; then
+        continue
+      fi
+      printf '%s = "%s"\n' "$platform" "${digests[$i]}"
+    done
+  done
+} > "$fake_lock"
 
 output=$(
   cd "$root" || exit 1
   RUNNER_COLOR=never SELF_TESTS_ROOT="$shell_root" \
-    TOOLS_LOCK="$fake_lock" RUMDL="$fake_rumdl" \
+    TOOLS_LOCK="$fake_lock" TOOLS_BIN="$fake_bin" \
+    RUMDL="$fake_bin/rumdl" \
     "$root/.devsecops/runner.sh" ci 2>&1
 )
 rc=$?
