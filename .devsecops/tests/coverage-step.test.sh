@@ -7,6 +7,19 @@ export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
 step=$root/.devsecops/steps/coverage.sh
+toolchain=$root/rust-toolchain.toml
+[[ -f $toolchain ]] || {
+  printf 'coverage: missing %s\n' "$toolchain" >&2
+  exit 1
+}
+channel=$(awk -F '"' '/^channel = / { print $2; exit }' "$toolchain")
+[[ -n $channel ]] || {
+  printf 'coverage: no channel in %s\n' "$toolchain" >&2
+  exit 1
+}
+# Fixtures live outside the repo, so rust-toolchain.toml is not discovered.
+# Pin every cargo/rustup call in this test to the repository's channel.
+export RUSTUP_TOOLCHAIN=$channel
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-coverage.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 

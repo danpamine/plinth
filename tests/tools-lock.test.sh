@@ -71,18 +71,37 @@ lock_value() {
   ' "$file"
 }
 
+tools=(rumdl ast-grep gitleaks trivy cargo-deny \
+  cargo-llvm-cov cargo-cyclonedx)
+versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10)
+platforms=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+  x86_64-apple-darwin aarch64-apple-darwin)
+
+hash_count() {
+  awk -v section="[$1]" '
+    $0 == section { inside = 1; next }
+    /^\[/ { inside = 0 }
+    inside && / = "/ {
+      value = $3
+      gsub(/"/, "", value)
+      if (length(value) == 64) count++
+    }
+    END { print count + 0 }
+  ' "$2"
+}
+
 check 'tools.lock exists' "$([[ -f $lock ]] && printf yes || printf no)" yes
-check 'bootstrap script exists' \
+check 'tools-lock step exists' \
   "$([[ -f $step ]] && printf yes || printf no)" yes
 if [[ -f $lock ]]; then
-  check 'tools.lock pins the rumdl version' \
-    "$(lock_value tools.rumdl version "$lock")" '0.3.10'
-  for platform in \
-    x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
-    x86_64-apple-darwin aarch64-apple-darwin; do
-    digest=$(lock_value tools.rumdl.sha256 "$platform" "$lock")
-    check "tools.lock has a sha256 for $platform" \
-      "$( [[ $digest =~ ^[0-9a-f]{64}$ ]] && printf yes || printf no)" yes
+  for i in "${!tools[@]}"; do
+    name=${tools[$i]}
+    check "tools.lock pins $name" \
+      "$(lock_value "tools.$name" version "$lock")" "${versions[$i]}"
+    expected=4
+    [[ $name == cargo-deny ]] && expected=3
+    check "tools.lock has $expected hashes for $name" \
+      "$(hash_count "tools.$name.sha256" "$lock")" "$expected"
   done
 fi
 
@@ -163,6 +182,59 @@ rc=$?
 check_failure 'a missing lock file fails bootstrap' "$rc"
 assert_contains 'missing lock file is reported' \
   "$(cat "$tmp/missing-lock.log")" 'missing tools.lock'
+
+# All-tool mode: one fixture binary per locked tool, one shared hash.
+all_bin=$tmp/all-tools-bin
+mkdir -p "$all_bin" || exit 1
+printf 'a locked tool binary\n' > "$tmp/all-binary"
+all_digest=$(hash_of "$tmp/all-binary")
+for tool in "${tools[@]}"; do
+  cp "$tmp/all-binary" "$all_bin/$tool" || exit 1
+done
+all_lock=$tmp/all-tools.lock
+{
+  printf 'version = 1\n'
+  for i in "${!tools[@]}"; do
+    name=${tools[$i]}
+    printf '\n[tools.%s]\nversion = "%s"\n' "$name" "${versions[$i]}"
+    printf '\n[tools.%s.sha256]\n' "$name"
+    for platform in "${platforms[@]}"; do
+      if [[ $name == cargo-deny && $platform == x86_64-apple-darwin ]]; then
+        continue
+      fi
+      printf '%s = "%s"\n' "$platform" "$all_digest"
+    done
+  done
+} > "$all_lock"
+
+run_all() {
+  local log=$1 platform=${2:-x86_64-unknown-linux-gnu}
+  TOOLS_BIN="$all_bin" PROJECT_ROOT="$fixture" bash "$step" \
+    --lock "$all_lock" --platform "$platform" > "$log" 2>&1
+}
+
+run_all "$tmp/all-good.log"
+rc=$?
+check 'every locked tool verifies' "$rc" 0
+for i in "${!tools[@]}"; do
+  assert_contains "${tools[$i]} is verified" \
+    "$(cat "$tmp/all-good.log")" \
+    "${tools[$i]} ${versions[$i]} verified"
+done
+
+printf 'tampered\n' >> "$all_bin/trivy"
+run_all "$tmp/all-tampered.log"
+rc=$?
+check_failure 'a tampered locked tool fails the run' "$rc"
+assert_contains 'the tampered tool is named' \
+  "$(cat "$tmp/all-tampered.log")" 'sha256 mismatch for trivy'
+
+cp "$tmp/all-binary" "$all_bin/trivy" || exit 1
+run_all "$tmp/all-intel-mac.log" x86_64-apple-darwin
+rc=$?
+check_failure 'a missing platform hash fails the run' "$rc"
+assert_contains 'the missing tool hash is named' \
+  "$(cat "$tmp/all-intel-mac.log")" 'no sha256 for cargo-deny'
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install pinned Rust toolchain
+        run: rustup install
+      - name: Build binary
+        run: cargo build --workspace --locked
+      - name: Run tests
+        run: cargo test --workspace --locked
+
+  ci-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install pinned Rust toolchain
+        run: rustup install
+      - name: Install tools from tools.lock
+        run: .devsecops/install-tools.sh
+      - name: Run ci pipeline
+        run: .devsecops/runner.sh ci

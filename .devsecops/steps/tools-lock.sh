@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Verify a tool binary against tools.lock before the pipeline uses it.
-# With no arguments this runs as the ci tools-lock step for rumdl.
+# Verify tool binaries against tools.lock before the pipeline uses them.
+# With no arguments every locked tool is verified from TOOLS_BIN or PATH.
+# --tool and --binary verify one tool, which keeps the fixture tests small.
 set -u -o pipefail
 
 fail() {
@@ -11,8 +12,8 @@ fail() {
 root=${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 lock=${TOOLS_LOCK:-$root/.devsecops/tools.lock}
 platform=${BOOTSTRAP_PLATFORM:-}
-tool=rumdl
-binary=${RUMDL:-}
+tool=
+binary=
 
 while (($#)); do
   case $1 in
@@ -58,6 +59,15 @@ lock_value() {
   ' "$1"
 }
 
+lock_tools() {
+  awk '/^\[tools\./ {
+    name = $0
+    sub(/^\[tools\./, "", name)
+    sub(/\]$/, "", name)
+    if (name !~ /\.sha256$/) print name
+  }' "$1"
+}
+
 hash_file() {
   if command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$1" | awk '{ print $1 }'
@@ -68,21 +78,42 @@ hash_file() {
   fi
 }
 
+verify_tool() {
+  local name=$1 path=$2 version expected actual
+  version=$(lock_value "$lock" "$name" version)
+  [[ -n $version ]] || fail "tools.lock has no version for $name"
+  expected=$(lock_value "$lock" "$name.sha256" "$platform")
+  [[ -n $expected ]] || fail "no sha256 for $name on $platform"
+  if [[ -z $path ]]; then
+    path=$(command -v "$name" 2>/dev/null) ||
+      fail "$name is not installed; install it from tools.lock"
+  fi
+  [[ -f $path ]] || fail "tool binary not found: $path"
+  actual=$(hash_file "$path")
+  [[ $actual == "$expected" ]] ||
+    fail "sha256 mismatch for $name on $platform (expected $expected, got $actual)"
+  printf 'tools-lock: %s %s verified for %s\n' "$name" "$version" "$platform"
+}
+
+if [[ -n $tool && -z $binary && $tool == rumdl && -n ${RUMDL:-} ]]; then
+  binary=$RUMDL
+fi
+
 [[ -f $lock ]] || fail "missing tools.lock: $lock"
 [[ -z $platform ]] && platform=$(detect_platform)
-version=$(lock_value "$lock" "$tool" version)
-[[ -n $version ]] || fail "tools.lock has no version for $tool"
-expected=$(lock_value "$lock" "$tool.sha256" "$platform")
-[[ -n $expected ]] || fail "no sha256 for $tool on $platform"
 
-if [[ -z $binary ]]; then
-  binary=$(command -v "$tool" 2>/dev/null) ||
-    fail "$tool is not installed; set RUMDL to its path or install it"
+if [[ -n $tool ]]; then
+  verify_tool "$tool" "$binary"
+else
+  [[ -z $binary ]] || fail '--binary needs --tool'
+  names=$(lock_tools "$lock")
+  [[ -n $names ]] || fail 'tools.lock has no tools'
+  while IFS= read -r name; do
+    [[ -n $name ]] || continue
+    path=
+    if [[ -n ${TOOLS_BIN:-} && -f $TOOLS_BIN/$name ]]; then
+      path=$TOOLS_BIN/$name
+    fi
+    verify_tool "$name" "$path"
+  done <<<"$names"
 fi
-[[ -f $binary ]] || fail "tool binary not found: $binary"
-
-actual=$(hash_file "$binary")
-[[ $actual == "$expected" ]] ||
-  fail "sha256 mismatch for $tool on $platform (expected $expected, got $actual)"
-
-printf 'tools-lock: %s %s verified for %s\n' "$tool" "$version" "$platform"
