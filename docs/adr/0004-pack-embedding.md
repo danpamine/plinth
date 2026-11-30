@@ -120,14 +120,11 @@ out, so the directory is not tracked; the `include_bytes!` entries
 that already exist are tracked, but a new file is not referenced until
 the macro reruns.
 
-A build script can do better: it walks the tree and emits
-`cargo:rerun-if-changed` for the root and for every file and
-directory, so Cargo rebuilds when the tree changes.
-
-A probe added a nested file with only `cargo:rerun-if-changed=packs`
-on the root. Cargo rebuilt and the count changed, so the root entry
-is enough on the pinned toolchain. Per-entry emission is still
-allowed, but it is not required.
+The build script emits `cargo:rerun-if-changed` for the packs root
+only. A probe added a nested file with only
+`cargo:rerun-if-changed=packs` on the root; Cargo rebuilt and the
+count changed, so the root entry is enough on the pinned toolchain.
+Per-entry emission is not required.
 
 ### Fit
 
@@ -166,11 +163,13 @@ adapter and pins nothing new, because no dependency is added.
 
 ## The `--packs-dir` option
 
-- Embedded source: `plinth-cli` declares
-  `static EMBEDDED_PACKS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/packs");`.
-  That directory contains one subdirectory per pack (`core/`,
-  `api-java/`, and so on), each with a `pack.toml` and a `files/`
-  tree.
+- Embedded source: `plinth-cli`'s `build.rs` walks `packs/` and writes
+  a generated registry to `OUT_DIR` (one `(relative path,
+  include_bytes!)` entry per file). The binary includes it with
+  `include!(concat!(env!("OUT_DIR"), "/packs.rs"))`.
+  `EmbeddedPackSource` reads that registry. The directory contains one
+  subdirectory per pack (`core/`, `api-java/`, and so on), each with a
+  `pack.toml` and a `files/` tree.
 - Port: `plinth-app` defines a pack source trait that returns packs.
   `plinth-cli` implements it twice: `EmbeddedPackSource` over
   `EMBEDDED_PACKS` and `FilesystemPackSource` rooted at the override
@@ -229,8 +228,9 @@ one public entry point that both sides call.
 
 ## Consequences
 
-- `plinth-cli` gains one runtime crate (MIT, no runtime transitive
-  dependency) and a proc-macro at build time.
+- `plinth-cli` gains a `build.rs` and one shared traversal module
+  with a single public entry point, and no new dependency. A change to
+  the traversal rules changes both sources at once.
 - The embedded packs live under `crates/cli/packs/` and are part of the
   crate's source tree.
 - `--packs-dir` is the only override. There is no per-pack override and
@@ -244,11 +244,10 @@ one public entry point that both sides call.
 
 ## Spec impact
 
-R-002's acceptance currently says "Given a new directory with a valid
-pack.toml". This ADR requires a packs root containing
-`<pack-id>/pack.toml` for core and the selected stack. Two ways to
-reconcile; the owner decides. No change is made to `docs/SPEC.md`
-here because it is protected.
+Decision recorded: the owner chose Option A and R-002 was amended on
+2026-11-30 (change-log entry in `docs/SPEC.md`). The options below
+are retained as history. No change is made to `docs/SPEC.md` here
+because it is protected; the owner commits it.
 
 Option A - reword R-002's acceptance to match this ADR: "Given a
 directory that contains one subdirectory per pack, each with a valid
@@ -273,8 +272,9 @@ iteration.
 
 ## Sources
 
-Observed on 2026-11-30. Versions are not pinned here; issue #28 pins
-the chosen one through `Cargo.lock`.
+No dependency is added, so there is nothing to pin through
+`Cargo.lock`. include_dir and rust-embed are recorded here for
+comparison only.
 
 - include_dir crate: <https://crates.io/crates/include_dir>
 - include_dir repository:
