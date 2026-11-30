@@ -68,10 +68,14 @@ check.
 
 ### R-003 — Placeholders
 
-- **Requirement:** Placeholders (project name, root package, locales, signer)
-  are rendered into file names and contents.
-- **Acceptance:** Given `plinth new demo`, then no `{{` marker remains in any
-  generated file or file name.
+- **Requirement:** Placeholders (project name, root package, locales,
+  signer) are `<% ... %>` markers in file contents and `@@name@@`
+  markers in file names, rendered into the generated tree.
+- **Acceptance:** Given `plinth new demo` with the core pack, a literal
+  search for `<%` finds nothing in any generated file, and a literal
+  search for `@@` finds nothing in any generated file name. The core
+  pack emits no literal `<%`; a future pack that does, through a raw
+  block, is verified by that pack's golden test.
 
 ### R-004 — File classes
 
@@ -381,3 +385,6 @@ check.
   own spec stays `docs/SPEC.md`.
 - 2026-11-30: R-010 acceptance matches the no-repetition rule: a step skipped
   in `pre-commit` runs in `ci`, not in `pre-push`.
+- 2026-11-30: R-003 amended per ADR-002: placeholders are `<% ... %>`
+  markers in file contents and `@@name@@` markers in file names. Acceptance
+  is a literal search for `<%` and `@@`.
