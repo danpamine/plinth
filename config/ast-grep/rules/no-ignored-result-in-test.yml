@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'No `let _ =` in test code: a swallowed `Result` hides a failure. Assert on it or use `?`.'
 files:
-  - 'plinth-*/**'
   - 'crates/**'
 rule:
   pattern: let _ = $E;

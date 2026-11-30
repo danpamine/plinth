@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'No real waiting in the integration tests folder: inject the clock instead.'
 files:
-  - 'plinth-*/tests/**'
   - 'crates/**/tests/**'
 rule:
   kind: call_expression

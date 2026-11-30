@@ -25,9 +25,9 @@ The same configuration also drifted across three projects.
 
 **What it does.**
 
-- Creates a monorepo (`apps/`, `contracts/`, `docs/`, `infra/`, pipeline at the
-  root) from composable **packs**: a core pack, one back-end stack, optionally
-  Angular, and the locales.
+- Creates a monorepo (`apps/`, `contracts/`, `docs/`, `infra/`, `specs/`,
+  pipeline at the root) from composable **packs**: a core pack, one back-end
+  stack, optionally Angular, and the locales.
 - Records what it generated in a lock file, reports drift, and proposes
   updates.
 - Takes every framework and tool version from a **versions manifest** that is
@@ -54,8 +54,8 @@ check.
 [--locales en,pt-BR,es] [--signer-key <public-key-file>]` creates a monorepo
   in `./<name>`.
 - **Acceptance:** Given an empty or missing target, when the command runs,
-  then `apps/api`, `contracts/`, `docs/`, `infra/` and the pipeline files
-  exist and the exit code is 0.
+  then `apps/api`, `contracts/`, `docs/`, `infra/`, `specs/` and the pipeline
+  files exist and the exit code is 0.
 
 ### R-002 — Packs are data
 
@@ -267,10 +267,12 @@ check.
 
 - **Style (approved by the owner; recorded in ADR-001):** hexagonal inside
   a Cargo workspace.
-  - `plinth-domain`: packs, manifest, lock, file classes, plan. Pure; no I/O.
-  - `plinth-app`: use cases (`new`, `update-check`) and the ports they need
-    (pack source, file system).
-  - `plinth-cli`: command-line adapter, file-system adapter, embedded packs.
+  - `plinth-domain` (`crates/domain`): packs, manifest, lock, file classes,
+    plan. Pure; no I/O.
+  - `plinth-app` (`crates/app`): use cases (`new`, `update-check`) and the
+    ports they need (pack source, file system).
+  - `plinth-cli` (`crates/cli`): command-line adapter, file-system adapter,
+    embedded packs.
 - **Allowed dependencies:** `cli → app → domain`. The table lives in
   `config/architecture/dependencies.toml` (protected) and is enforced by a
   test.
@@ -290,7 +292,8 @@ check.
   `tools.lock` with sha256, self-tests); `hooks/` (`pre-commit`, `pre-push`,
   `post-commit`, `commit-msg`); `config/` (ast-grep rules with their tests,
   architecture rules); `.github/` (CI, dependency updates); `contracts/`;
-  `docs/` (spec, adr, reviews); `infra/`.
+  `docs/` (adr, reviews); `specs/` (one folder per feature,
+  `NNN-name/spec.md`, starting from a template); `infra/`.
 - **Generated project, Java pack (first).** Spring Boot, Maven, hexagonal
   modular monolith (`shared` kernel plus bounded contexts, with a `health`
   module). Gates: secret scan, ast-grep, formatter, Checkstyle, PMD, SpotBugs
@@ -372,3 +375,7 @@ check.
   reads only the staged content.
 - 2026-11-29: section 4 lists the full ast-grep rule set: the generic rules
   ported from `exordium-server` and four purity rules of plinth's own.
+- 2026-11-29: the plinth crates live in `crates/<layer>` and keep the
+  `plinth-` package names. Generated projects keep `docs/` for ADRs and
+  reviews and get `specs/NNN-name/spec.md` for one spec per feature; plinth's
+  own spec stays `docs/SPEC.md`.

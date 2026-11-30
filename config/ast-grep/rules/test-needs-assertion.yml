@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'A test must assert something. should_panic counts.'
 files:
-  - 'plinth-*/**'
   - 'crates/**'
 rule:
   kind: function_item

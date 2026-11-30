@@ -49,6 +49,11 @@ The workspace keeps the domain model and the use cases in library
 crates. `plinth-cli` is the binary crate that wires the adapters and
 starts the program.
 
+Each crate lives in `crates/<layer>`: `crates/domain`, `crates/app` and
+`crates/cli`. The package keeps the `plinth-` prefix, because package
+names must stay unambiguous in the Cargo dependency graph, while the
+directory does not repeat the project name.
+
 The allowed edges will be recorded in
 `config/architecture/dependencies.toml` and enforced by a test, so the
 direction is checked by the build rather than by review alone.
@@ -92,3 +97,9 @@ parts.
   in separate ADRs.
 - The Cargo workspace skeleton and the architecture test are delivered
   by issue #7.
+
+## Amendments
+
+- 2026-11-29: the crate directories moved from `plinth-<layer>` to
+  `crates/<layer>`. Package names, the dependency direction and the rest
+  of the decision are unchanged.

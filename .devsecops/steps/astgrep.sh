@@ -58,7 +58,7 @@ if [[ -n $problems ]]; then
 fi
 
 ast-grep test --config "$config" --skip-snapshot-tests || exit 1
-if [[ -d crates || -d plinth-domain || -d plinth-app || -d plinth-cli ]]; then
+if [[ -d crates ]]; then
   ast-grep scan --config "$config" . || exit 1
 else
   printf 'astgrep: nothing to scan\n'

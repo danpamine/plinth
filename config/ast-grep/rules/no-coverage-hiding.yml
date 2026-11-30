@@ -3,7 +3,6 @@ language: rust
 severity: error
 message: 'No coverage-hiding attribute. Cover the code or delete it.'
 files:
-  - 'plinth-*/**'
   - 'crates/**'
 rule:
   any:

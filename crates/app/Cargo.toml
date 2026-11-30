@@ -5,4 +5,4 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-plinth-domain = { path = "../plinth-domain", version = "0.1.0" }
+plinth-domain = { path = "../domain", version = "0.1.0" }
