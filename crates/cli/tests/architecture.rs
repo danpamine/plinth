@@ -3,8 +3,10 @@
 //! The allowed edges live in `config/architecture/dependencies.toml`.
 //! Every declared dependency on another workspace crate must appear in
 //! the allowing crate's `allows` list, and each crate names its directory
-//! in `path`. The check uses only the standard library, so enforcing it
-//! adds no dependency to the workspace.
+//! in `path`. Every crate directory under `crates/` must appear in the
+//! table, and a dependency declared as a subtable or in a target section
+//! counts like one in a plain table. The check uses only the standard
+//! library, so enforcing it adds no dependency to the workspace.
 
 use std::collections::HashMap;
 use std::fs;
@@ -91,9 +93,45 @@ fn allowed_edges(root: &Path) -> HashMap<String, Crate> {
     edges
 }
 
+const DEPENDENCY_SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+
+/// Classifies a manifest section: `Some("")` is a plain dependency table,
+/// `Some(name)` is a subtable that declares one dependency, and `None` is
+/// not a dependency section. A target section such as
+/// `[target.'cfg(unix)'.dependencies]` is a plain table and
+/// `[dependencies.foo]` declares `foo`.
+fn dependency_section(section: &str) -> Option<&str> {
+    let mut parts = section.rsplit('.');
+    let last = parts.next()?;
+    if DEPENDENCY_SECTIONS.contains(&last) {
+        return Some("");
+    }
+    if parts
+        .next()
+        .is_some_and(|part| DEPENDENCY_SECTIONS.contains(&part))
+    {
+        return Some(last);
+    }
+    None
+}
+
+/// Reads a `package = "name"` field from an inline dependency table.
+fn inline_package(value: &str) -> Option<String> {
+    value
+        .trim()
+        .trim_start_matches('{')
+        .trim_end_matches('}')
+        .split(',')
+        .find_map(|field| {
+            let (key, value) = field.split_once('=')?;
+            (unquote(key) == "package").then(|| unquote(value))
+        })
+}
+
 fn dependencies(manifest: &str) -> Vec<String> {
     let mut result = Vec::new();
-    let mut in_dependencies = false;
+    let mut plain = false;
+    let mut subtable = None;
     for line in manifest.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -101,26 +139,58 @@ fn dependencies(manifest: &str) -> Vec<String> {
         }
         if line.starts_with('[') && line.ends_with(']') {
             let section = &line[1..line.len() - 1];
-            in_dependencies = matches!(
-                section,
-                "dependencies" | "dev-dependencies" | "build-dependencies"
-            );
+            plain = false;
+            subtable = None;
+            if let Some(name) = dependency_section(section) {
+                if name.is_empty() {
+                    plain = true;
+                } else {
+                    result.push(name.to_string());
+                    subtable = Some(result.len() - 1);
+                }
+            }
             continue;
         }
-        if in_dependencies && let Some((key, _)) = line.split_once('=') {
-            let key = unquote(key);
-            if key.is_empty() {
-                continue;
+        if let Some((key, value)) = line.split_once('=') {
+            if plain {
+                let key = unquote(key);
+                result.push(inline_package(value).unwrap_or(key));
+            } else if let Some(index) = subtable
+                && unquote(key) == "package"
+            {
+                result[index] = unquote(value);
             }
-            result.push(key);
         }
     }
     result
 }
 
+/// Every crate directory under `crates/` must have a table entry, so a
+/// crate added to the workspace cannot escape the direction check.
+fn crate_directories(root: &Path) -> Vec<String> {
+    let crates = root.join("crates");
+    let entries = fs::read_dir(&crates)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", crates.display()));
+    let mut directories = Vec::new();
+    for entry in entries {
+        let entry = entry.expect("read crates directory entry");
+        let path = entry.path();
+        if path.join("Cargo.toml").is_file() {
+            directories.push(format!("crates/{}", entry.file_name().to_string_lossy()));
+        }
+    }
+    directories.sort();
+    directories
+}
+
 fn check(root: &Path) -> Result<(), String> {
     let edges = allowed_edges(root);
     let mut violations = Vec::new();
+    for directory in crate_directories(root) {
+        if !edges.values().any(|entry| entry.path == directory) {
+            violations.push(format!("{directory} is not in dependencies.toml"));
+        }
+    }
     for (crate_name, entry) in &edges {
         let manifest_path = root.join(&entry.path).join("Cargo.toml");
         let manifest = fs::read_to_string(&manifest_path)
@@ -146,32 +216,108 @@ fn intact_workspace_has_only_allowed_edges() {
     assert_eq!(check(&workspace_root()), Ok(()));
 }
 
-#[test]
-fn forbidden_dependency_is_rejected() {
+fn fixture(label: &str) -> TempDir {
     let root = workspace_root();
-    let temp = TempDir::new("forbidden");
-    let fixture = temp.path();
-    fs::create_dir_all(fixture.join("config/architecture")).expect("create config directory");
+    let temp = TempDir::new(label);
+    let path = temp.path();
+    fs::create_dir_all(path.join("config/architecture")).expect("create config directory");
     fs::copy(
         root.join("config/architecture/dependencies.toml"),
-        fixture.join("config/architecture/dependencies.toml"),
+        path.join("config/architecture/dependencies.toml"),
     )
     .expect("copy dependency table");
-    for path in ["crates/domain", "crates/app", "crates/cli"] {
-        fs::create_dir_all(fixture.join(path)).expect("create crate directory");
+    for crate_path in ["crates/domain", "crates/app", "crates/cli"] {
+        fs::create_dir_all(path.join(crate_path)).expect("create crate directory");
         fs::copy(
-            root.join(path).join("Cargo.toml"),
-            fixture.join(path).join("Cargo.toml"),
+            root.join(crate_path).join("Cargo.toml"),
+            path.join(crate_path).join("Cargo.toml"),
         )
         .expect("copy manifest");
     }
+    temp
+}
 
-    let domain = fixture.join("crates/domain/Cargo.toml");
-    let mut manifest = fs::read_to_string(&domain).expect("read domain manifest");
-    manifest.push_str("\n[dependencies]\nplinth-app = { path = \"../app\" }\n");
-    fs::write(&domain, manifest).expect("write forbidden dependency");
+fn append_manifest(root: &Path, crate_path: &str, text: &str) {
+    let manifest = root.join(crate_path).join("Cargo.toml");
+    let mut content = fs::read_to_string(&manifest).expect("read manifest");
+    content.push_str(text);
+    fs::write(&manifest, content).expect("write manifest");
+}
 
-    let error = check(fixture).expect_err("forbidden edge must be rejected");
+fn forbidden_edge_error(root: &Path) -> String {
+    let error = check(root).expect_err("forbidden edge must be rejected");
     println!("rejected: {error}");
+    error
+}
+
+#[test]
+fn forbidden_edge_in_a_plain_table_is_rejected() {
+    let temp = fixture("plain");
+    append_manifest(
+        temp.path(),
+        "crates/domain",
+        "\n[dependencies]\nplinth-app = { path = \"../app\" }\n",
+    );
+    let error = forbidden_edge_error(temp.path());
     assert!(error.contains("plinth-domain -> plinth-app"), "{error}");
+}
+
+#[test]
+fn forbidden_edge_in_a_subtable_is_rejected() {
+    let temp = fixture("subtable");
+    append_manifest(
+        temp.path(),
+        "crates/domain",
+        "\n[dependencies.plinth-app]\npackage = \"plinth-app\"\npath = \"../app\"\n",
+    );
+    append_manifest(
+        temp.path(),
+        "crates/domain",
+        "\n[dependencies.ignored.nested]\n",
+    );
+    let error = forbidden_edge_error(temp.path());
+    assert!(error.contains("plinth-domain -> plinth-app"), "{error}");
+}
+
+#[test]
+fn forbidden_edge_in_a_target_section_is_rejected() {
+    let temp = fixture("target");
+    append_manifest(
+        temp.path(),
+        "crates/domain",
+        "\n[target.'cfg(unix)'.dependencies]\n\
+         plinth-app = { path = \"../app\" }\n",
+    );
+    let error = forbidden_edge_error(temp.path());
+    assert!(error.contains("plinth-domain -> plinth-app"), "{error}");
+}
+
+#[test]
+fn forbidden_edge_with_a_renamed_dependency_is_rejected() {
+    let temp = fixture("renamed");
+    append_manifest(
+        temp.path(),
+        "crates/domain",
+        "\n[dependencies]\n\
+         app = { path = \"../app\", package = \"plinth-app\" }\n",
+    );
+    let error = forbidden_edge_error(temp.path());
+    assert!(error.contains("plinth-domain -> plinth-app"), "{error}");
+}
+
+#[test]
+fn crate_without_a_table_entry_is_rejected() {
+    let temp = fixture("member");
+    let rogue = temp.path().join("crates/rogue");
+    fs::create_dir_all(&rogue).expect("create rogue crate directory");
+    fs::write(
+        rogue.join("Cargo.toml"),
+        "[package]\nname = \"plinth-rogue\"\n",
+    )
+    .expect("write rogue manifest");
+    let error = check(temp.path()).expect_err("unlisted crate must be rejected");
+    assert!(
+        error.contains("crates/rogue is not in dependencies.toml"),
+        "{error}"
+    );
 }
