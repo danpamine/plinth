@@ -31,22 +31,27 @@ container.
 
 ### include_dir
 
-include_dir 0.7.4, MIT, MSRV 1.64. A proc-macro that expands
+include_dir 0.7.4, published 2024-06-17, MIT, MSRV 1.64. Repository
+last pushed 2024-07-05. A proc-macro that expands
 `include_dir!("$CARGO_MANIFEST_DIR/packs")` into a static `Dir` tree:
 every file becomes an `include_bytes!` and every directory a sorted
 slice of entries. Its default feature set is empty, so no file
 metadata is embedded and no globbing code is pulled in; the loader
 walks the tree itself. Entries are sorted inside the macro, so the
 generated array is stable across hosts and file systems. It adds one
-runtime crate with no transitive dependency.
+runtime crate with no runtime transitive dependency; the proc-macro
+and its graph add four build-time crates.
 
 ### rust-embed
 
-rust-embed 8.14.0, MIT, MSRV 1.80. A derive macro that embeds a
-folder into a type and provides `get` and `iter`. It sorts entries by
-file name, but file timestamps are embedded unless the
-`deterministic-timestamps` feature is enabled. Its default graph
-includes `walkdir`, `rust-embed-utils` and `sha2`, and it offers
+rust-embed 8.14.0, published 2026-11-11, MIT, MSRV 1.80. Repository
+push date not observable: the crate's repository URL is
+`https://pyrossh.dev/repos/rust-embed`, not a public GitHub
+repository. crates.io marks the crate as passively maintained. A
+derive macro that embeds a folder into a type and provides `get` and
+`iter`. It sorts entries by file name, but file timestamps are
+embedded unless the `deterministic-timestamps` feature is enabled. Its
+graph includes `walkdir`, `rust-embed-utils` and `sha2`, and it offers
 compression, MIME guessing and a debug mode that reads from disk.
 Those features suit web assets; none is needed for packs, and the
 debug mode would bypass the embedded data and work against R-018 if
@@ -59,34 +64,40 @@ sorts the entries and writes a Rust source file with one
 `include_bytes!` per file plus a static registry. The compiler then
 embeds the bytes. This gives full control over ordering and metadata,
 but the traversal, path normalisation and generated code become
-plinth's own code, maintained and covered to 100% by plinth, with no
-upstream fixes for edge cases such as non-UTF-8 paths or symlinks.
+plinth's own code, maintained by plinth.
 
 ## Comparison
 
 ### Maintenance
 
-include_dir is stable and small: 0.7.4, MIT, MSRV 1.64, one
-proc-macro crate. rust-embed is more active and feature-rich: 8.14.0,
-MIT, MSRV 1.80, with releases across the 8.x line. The build-script
-option has no upstream maintenance; its cost is owned code in
-`plinth-cli`.
+include_dir is stable but quiet: 0.7.4 on 2024-06-17, repository
+pushed 2024-07-05. rust-embed is recent and feature-rich: 8.14.0 on
+2026-11-11, but passively maintained. The build-script option has no
+upstream maintenance; its cost is owned code in `plinth-cli`.
 
 ### Dependency weight
 
-Crates are counted with `cargo tree --edges normal`, excluding the
-consuming crate. The feature set is the one plinth would actually use.
+Measured in throwaway probes outside the repository with
+`cargo tree --edges normal`. The feature set for rust-embed is the one
+plinth would use: `deterministic-timestamps` only, no compression and
+no debug mode. `cargo deny check` against the repository's `deny.toml`
+was run on the include_dir probe (probe package licensed MIT).
 
-| Approach | Runtime crates | Build-time crates | License |
-| --- | --- | --- | --- |
-| include_dir | 1 | 1 (proc-macro) | MIT |
-| rust-embed | 3 or more | proc-macro and its graph | MIT |
-| build script | 0 | 0 | n/a |
+| Approach | Graph | Runtime | Build-time | License |
+| --- | --- | --- | --- | --- |
+| include_dir (default) | 5 | 1 | 4 | MIT |
+| rust-embed (det. timestamps) | 25 | 5+ | 20+ | MIT |
+| build script | 0 | 0 | 0 | n/a |
 
-include_dir adds no transitive runtime dependency. rust-embed pulls
+include_dir's single runtime crate is `include_dir`; its four
+build-time crates are `include_dir_macros`, `proc-macro2`, `quote`
+and `unicode-ident`. rust-embed's runtime side includes
+`rust-embed`, `rust-embed-utils`, `walkdir`, `sha2` and
+`same-file`; the rest are its proc-macro graph. include_dir adds
+no runtime transitive dependency. rust-embed pulls
 `walkdir`, `rust-embed-utils` (with `sha2`) and the proc-macro graph
-even in its basic form. The build script adds nothing, at the cost of
-the code described above.
+even in its minimal form. `cargo deny check` on the include_dir probe
+reported `advisories ok, bans ok, licenses ok, sources ok`.
 
 ### Determinism
 
@@ -96,6 +107,23 @@ paths are normalised to `/`. rust-embed sorts entries by file name but
 embeds timestamps unless `deterministic-timestamps` is enabled, a
 setting that must be remembered on every bump. The build script is
 deterministic only if plinth sorts entries and avoids metadata itself.
+
+### Rebuild behaviour
+
+A probe on the pinned toolchain (1.99.1) used an `include_dir!`
+source that counted files. Adding `packs/core/extra.txt` and running
+`cargo build` printed `Finished` and the binary still reported the old
+count. After `touch src/main.rs`, the rebuild picked up the new file.
+Removing the file triggered a rebuild in the same probe. On the stable
+toolchain the nightly `track_path` calls in include_dir are compiled
+out, so the directory is not tracked; the `include_bytes!` entries
+that already exist are tracked, but a new file is not referenced until
+the macro reruns.
+
+A build script can do better: it walks the tree and emits
+`cargo:rerun-if-changed` for the root and for every file and
+directory, so Cargo rebuilds when the tree changes. Emitting it only
+for the root directory is not enough for nested changes.
 
 ### Fit
 
@@ -108,16 +136,27 @@ be disabled to keep the graph and the behaviour minimal. The build
 script works but reimplements a solved problem inside an adapter that
 is supposed to stay small.
 
+The build script's traversal can be shared with `FilesystemPackSource`
+so the two do not drift: put the traversal (sorted by name, regular
+files only, no symlinks, anything else is an error) in one function
+and include it in `build.rs` with `#[path = "..."]`, or extract a
+small crate used as both a normal and a build dependency. The first
+keeps one copy of the rules but couples the build script to a source
+file path; the second adds a crate to the workspace. That cost is the
+price of choosing the build script.
+
 ## Recommendation
 
 Approve include_dir 0.7.x with its default feature set for the
 embedded pack source. It is the smallest option purpose-built for this
-job: one runtime crate, no transitive dependency, no timestamp by
-default, sorted entries and paths normalised to `/`. rust-embed is the
-fallback if binary size or compression becomes a concern; the build
-script is the fallback if an external proc-macro is unacceptable.
-Issue #28 adds the adapter and pins the exact version through
-`Cargo.lock`.
+job: one runtime crate, no runtime transitive dependency, no timestamp
+by default, sorted entries and paths normalised to `/`. Its rebuild
+tracking is weak on the stable toolchain, so a developer changing the
+embedded packs must touch a source file or run a clean build; if that
+becomes a problem, the build script is the fallback and its traversal
+can be shared with `FilesystemPackSource`. rust-embed stays the
+fallback if binary size or compression becomes a concern. Issue #28
+adds the adapter and pins the exact version through `Cargo.lock`.
 
 ## The `--packs-dir` option
 
@@ -155,9 +194,19 @@ Issue #28 adds the adapter and pins the exact version through
   the next run without recompiling. Tests use the embedded source
   unless they pass a temporary directory.
 
+## Coverage note
+
+A throwaway copy of the repository outside the repo was given a
+`crates/cli/build.rs` with an unreachable error branch. Running the
+pipeline's coverage step (`cargo llvm-cov --workspace --locked
+--fail-under-lines 100`) reported only `src/main.rs`; `build.rs` was
+not in the report, and the 100% gate stayed green. Lines in a build
+script are therefore not counted by the coverage step, while the
+step's annotation scan still covers `build.rs`.
+
 ## Consequences
 
-- `plinth-cli` gains one runtime crate (MIT, no transitive
+- `plinth-cli` gains one runtime crate (MIT, no runtime transitive
   dependency) and a proc-macro at build time.
 - The embedded packs live under `crates/cli/packs/` and are part of the
   crate's source tree.
@@ -167,14 +216,35 @@ Issue #28 adds the adapter and pins the exact version through
   because the loader records files, not directories.
 - Symlinks in an override tree are rejected, so a development tree that
   relies on them must be materialised first.
-- Switching to rust-embed or to a build script later changes only the
+- Switching to a build script or to rust-embed later changes only the
   adapter; the port and the use case stay the same.
 
 ## Spec impact
 
-None. R-002 already requires embedding and the override; this ADR
-records the mechanism and the behaviour of `--packs-dir`. No
-requirement changes and no change-log entry is needed.
+R-002's acceptance currently says "Given a new directory with a valid
+pack.toml". This ADR requires a packs root containing
+`<pack-id>/pack.toml` for core and the selected stack. Two ways to
+reconcile; the owner decides. No change is made to `docs/SPEC.md`
+here because it is protected.
+
+Option A - reword R-002's acceptance to match this ADR: "Given a
+directory that contains one subdirectory per pack, each with a valid
+`pack.toml`, including the core pack and the selected API stack, when
+it is passed with `--packs-dir`, then `plinth new` can use it without
+changing Rust code." Trade-offs: one packs root concept, simple
+validation, and identical embedded and override layouts. The cost is
+that a developer iterating on one pack must provide a full packs root
+or symlink the other packs in.
+
+Option B - allow `--packs-dir` to point at a single pack directory: if
+the directory contains a `pack.toml` directly, it overrides only that
+pack and the embedded copies of the others are used. Trade-offs:
+easier single-pack iteration, but it adds a second layout, partial
+overrides and merge rules, and it conflicts with the "no merging"
+consequence above. Validation and determinism become more complex.
+
+Recommendation: Option A, unless the owner prefers single-pack
+iteration.
 
 ## Sources
 
@@ -185,7 +255,7 @@ the chosen one through `Cargo.lock`.
 - include_dir repository:
   <https://github.com/Michael-F-Bryan/include_dir>
 - rust-embed crate: <https://crates.io/crates/rust-embed>
-- rust-embed repository: <https://github.com/pyrossh/rust-embed>
+- rust-embed repository: <https://pyrossh.dev/repos/rust-embed>
 
 ## Amendments
 
