@@ -95,9 +95,9 @@ message. The owner reviews, commits it signed on the same branch and pushes.
 
 Protected paths:
 
-- `AGENTS.md` and `CLAUDE.md`
+- `AGENTS.md` and `CLAUDE.md`, at any depth (`**/AGENTS.md`)
 - `docs/SPEC.md`
-- `.claude/` and `.opencode/`
+- `.claude/` and `.opencode/`, at any depth (`**/.claude/**`)
 - `.devsecops/`
 - `hooks/`
 - `config/`
