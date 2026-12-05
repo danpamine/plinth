@@ -14,8 +14,9 @@ by id.
 ## Working on an issue
 
 1. Take only an issue that meets all of these conditions: it is labeled
-   `sdd: ready`, its status is Ready on the Project board, it is assigned
-   to this session by the owner, and it has no open blocker in its
+   `sdd: ready`, its status is Ready or In progress on the Project board
+   (the owner moves the card to In progress when assigning it), it is
+   assigned to this session by the owner, and it has no open blocker in its
    Dependencies section.
 2. Read the whole issue and the parts of `docs/SPEC.md` it cites.
 3. Start a branch from the remote main, never from a stale local copy:
