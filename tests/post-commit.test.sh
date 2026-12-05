@@ -77,10 +77,10 @@ make_repo() {
   git -C "$dir" config user.email test@example.com || exit 1
   git -C "$dir" config user.name Test || exit 1
   printf '# Fixture\n\nBase.\n' > "$dir/README.md" || exit 1
-  git -C "$dir" add README.md || exit 1
+  bash "$step" --signer-key "$key.pub" > "$dir/allowed_signers" || exit 1
+  git -C "$dir" add README.md allowed_signers || exit 1
   GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q -m 'chore(repo): base' \
     || exit 1
-  bash "$step" --signer-key "$key.pub" > "$dir/allowed_signers" || exit 1
   cp "$hook" "$dir/hooks/" || exit 1
   cp "$step" "$dir/.devsecops/steps/" || exit 1
 }
