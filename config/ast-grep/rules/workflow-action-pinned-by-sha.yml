@@ -1,0 +1,19 @@
+id: workflow-action-pinned-by-sha
+language: yaml
+severity: error
+message: 'Pin every `uses:` by a full 40-character commit SHA.'
+files:
+  - '.github/workflows/**'
+rule:
+  kind: block_mapping_pair
+  has:
+    field: key
+    regex: '^uses$'
+  all:
+    - has:
+        field: value
+        regex: '.'
+    - not:
+        has:
+          field: value
+          regex: '^(\./|docker://\S+@sha256:[0-9a-f]{64}$|[^@\s]+@[0-9a-f]{40}$)'

@@ -1,0 +1,28 @@
+id: no-pull-request-target-checkout
+language: yaml
+severity: error
+message: 'A `pull_request_target` workflow must not check out pull request code.'
+files:
+  - '.github/workflows/**'
+rule:
+  all:
+    - kind: block_mapping_pair
+    - has:
+        field: key
+        regex: '^uses$'
+    - has:
+        field: value
+        regex: '^actions/checkout@'
+    - inside:
+        kind: block_mapping
+        has:
+          kind: block_mapping_pair
+          regex: '^with:[\s\S]*\b(ref|repository):'
+        stopBy: neighbor
+    - inside:
+        kind: stream
+        stopBy: end
+        has:
+          kind: block_mapping_pair
+          regex: '^on:[\s\S]*pull_request_target'
+          stopBy: end

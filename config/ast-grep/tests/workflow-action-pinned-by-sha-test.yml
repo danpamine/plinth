@@ -1,0 +1,37 @@
+id: workflow-action-pinned-by-sha
+valid:
+  - |
+    jobs:
+      build:
+        steps:
+          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  - |
+    jobs:
+      build:
+        steps:
+          - uses: ./.github/actions/local
+  - |
+    jobs:
+      build:
+        steps:
+          - uses: docker://alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+invalid:
+  - |
+    jobs:
+      build:
+        steps:
+          - uses: actions/checkout@v4
+  - |
+    jobs:
+      build:
+        steps:
+          - uses: actions/checkout@main
+  - |
+    jobs:
+      build:
+        steps:
+          - uses: actions/checkout
+  - |
+    jobs:
+      call:
+        uses: org/repo/.github/workflows/ci.yml@v1

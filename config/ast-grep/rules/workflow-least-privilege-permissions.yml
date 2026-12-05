@@ -1,0 +1,41 @@
+id: workflow-least-privilege-permissions
+language: yaml
+severity: error
+message: 'Declare top-level `permissions` and grant no write access there.'
+files:
+  - '.github/workflows/**'
+rule:
+  any:
+    - all:
+        - kind: block_mapping
+        - not:
+            inside:
+              kind: block_mapping_pair
+              stopBy: end
+        - not:
+            has:
+              kind: block_mapping_pair
+              has:
+                field: key
+                regex: '^permissions$'
+    - all:
+        - kind: block_mapping_pair
+        - has:
+            field: key
+            regex: '^permissions$'
+        - not:
+            inside:
+              kind: block_mapping_pair
+              stopBy: end
+        - any:
+            - has:
+                field: value
+                regex: '^write-all$'
+            - has:
+                field: value
+                has:
+                  kind: block_mapping_pair
+                  stopBy: end
+                  has:
+                    field: value
+                    regex: '^write$'
