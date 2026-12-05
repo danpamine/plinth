@@ -8,10 +8,15 @@ packs. `docs/SPEC.md` is the source of truth: when the code and the spec
 disagree, the spec changes first, with the owner's approval. The spec is
 a protected file: the agent proposes the change and stops.
 
+The engineering rules (ER-001 to ER-011) are listed below. Issues cite them
+by id.
+
 ## Working on an issue
 
-1. Take only an issue labeled `sdd: ready` whose status is Ready on the
-   Project board, and only the one the owner assigned to this session.
+1. Take only an issue that meets all of these conditions: it is labeled
+   `sdd: ready`, its status is Ready on the Project board, it is assigned
+   to this session by the owner, and it has no open blocker in its
+   Dependencies section.
 2. Read the whole issue and the parts of `docs/SPEC.md` it cites.
 3. Start a branch from the remote main, never from a stale local copy:
    `git fetch origin`, then
@@ -26,6 +31,27 @@ a protected file: the agent proposes the change and stops.
    question. Do not guess, and do not invent versions, numbers or sources.
 7. When done, push the branch and open the pull request (see Git flow).
    Report what changed and how it was verified.
+
+## Reporting
+
+- Write nothing to GitHub except commits, pushes and the body of the pull
+  request you were asked to open.
+- Never post a comment or a review on an issue or a pull request, by any
+  command or API call. Report, ask and show proposed diffs to the owner in
+  the session.
+- A protected change stays uncommitted in the working tree, and its diff is
+  shown in the session (ER-007).
+
+## Editing files
+
+- Change any file, protected or not, only through the edit tools of your own
+  tool.
+- Never write a file with a script, a heredoc, a redirection (`>`, `>>`),
+  an in-place flag (`sed -i`, `perl -i`) or `tee`.
+- Formatters and generators of the pipeline and of the Rust toolchain (for
+  example `cargo fmt` and `cargo update`) are allowed, because rewriting
+  files is their documented function. Run them; do not reproduce their
+  effect by hand.
 
 ## Git flow
 
@@ -45,6 +71,20 @@ a protected file: the agent proposes the change and stops.
   say so.
 
 Example: `feat(cli): add new command`
+
+## When a hook or a step fails (ER-011)
+
+- Read the message, fix the cause and continue without waiting.
+- Never bypass a check: no suppression, no `--no-verify`, no changed hook
+  path, no disabled step.
+- Stop and report only when the fix would break a rule or leave the issue
+  scope.
+- If the failing commit is yours, still local and not signed by the owner,
+  you may drop it with `git reset` (never `--hard`) and commit again
+  correctly, or add a new commit that fixes it.
+- Never drop or rewrite a commit that is pushed or signed by the owner.
+  Dropping your own unpushed, unsigned commit with `git reset` is the only
+  history change allowed.
 
 ## Protected files
 
@@ -77,6 +117,31 @@ the owner:
 - `plinth-app` (`crates/app`) holds the use cases and the ports they need.
 - `plinth-cli` (`crates/cli`) holds the command-line and file-system adapters.
 - Dependencies point one way: `cli` to `app` to `domain`.
+
+## Engineering rules
+
+- **ER-001 Spec first.** A behavior change starts in `docs/SPEC.md`,
+  approved by the owner, before code follows.
+- **ER-002 English only.** All repository content is English.
+- **ER-003 Dependencies need a reason.** A new direct crate or tool needs
+  a written reason: what it solves, why the standard library is not enough,
+  and its maintenance cost.
+- **ER-004 Tests first.** Acceptance criteria become tests before the
+  code. Tests never use the network or the real clock.
+- **ER-005 No suppression.** No lint suppression, skipped tests, coverage
+  exclusions or relaxed configuration. Fix the cause.
+- **ER-006 Commits.** Atomic Conventional Commits in English: summary
+  line only, at most 72 characters, no body and no trailers.
+- **ER-007 Protected files.** They change only in a commit signed by the
+  owner. Everyone else writes a proposal and finishes the rest.
+- **ER-008 One issue, one pull request.** Stay inside the issue scope.
+- **ER-009 No secrets.** No secrets or personal data in commits, logs,
+  fixtures or test data.
+- **ER-010 Architecture is tested.** Layer rules are a dependency table
+  plus AST rules, enforced by the pipeline. A review comment that repeats
+  becomes a rule.
+- **ER-011 Fix, then go on.** Fix a failing hook or step yourself and
+  continue. Stop only when the fix would break a rule or the issue scope.
 
 ## Quality rules
 
