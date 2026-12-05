@@ -259,13 +259,16 @@ check.
 
 - **Requirement:** The Java pack generates a health check as a real vertical
   slice (a thin feature that crosses every layer): `GET /health` declared in
-  `contracts/openapi.yaml`, a use case, a port for dependency probes and an
-  adapter that probes the database. It reports liveness and readiness. It is
-  permanent; it is not an example to delete. Its spec and contract live in the
-  feature folder `specs/001-health/` (R-028).
+  `contracts/openapi.yaml`, a use case, a port for dependency probes and the
+  endpoint, with no datastore adapter. plinth does not choose the datastore of
+  a generated project: a project that adds one registers its probe in the
+  change that carries the ADR choosing it. The slice reports liveness and
+  readiness. It is permanent; it is not an example to delete. Its spec and
+  contract live in the feature folder `specs/001-health/` (R-028).
 - **Acceptance:** Given a fresh Java project, then its pipeline passes in all
-  three modes with tests for the use case and the endpoint, and `GET /health`
-  answers 200 with the database reachable and 503 without it.
+  three modes with tests for the use case and the endpoint that use fake
+  probes, and `GET /health` answers 200 when no registered probe fails
+  (including no probe) and 503 when one fails.
 
 ### R-026 — No tests is a failure
 
@@ -328,8 +331,8 @@ check.
   the versions manifest (R-008).
 - **Acceptance:** Given `plinth new demo --api go`, then the generated
   pipeline passes in all three modes with tests for the use case and the
-  endpoint, and `GET /health` answers 200 with the database reachable and 503
-  without it.
+  endpoint that use fake probes, and `GET /health` answers 200 when no
+  registered probe fails (including no probe) and 503 when one fails.
 
 ## 4. Architecture and design evidence
 
@@ -473,3 +476,6 @@ check.
 - 2026-12-05: added R-031 (Go pack). Section 6 inserts the Go pack as M3,
   right after the Java pack; Drift and versions, Angular, More stacks and
   Update became M4 to M7. Q6 now says M4.
+- 2026-12-05: R-025 and R-031 drop the database from the health slice: no
+  datastore adapter, fake probes in tests, 200 when no probe fails and 503
+  when one fails. A project registers a datastore probe with its own ADR.
