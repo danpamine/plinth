@@ -1,0 +1,49 @@
+id: no-pull-request-target-checkout
+valid:
+  - |
+    on: pull_request
+    jobs:
+      build:
+        steps:
+          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            with:
+              ref: ${{ github.event.pull_request.head.sha }}
+  - |
+    on: pull_request_target
+    jobs:
+      label:
+        steps:
+          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  - |
+    on: pull_request_target
+    jobs:
+      label:
+        steps:
+          - run: echo hello
+invalid:
+  - |
+    on: pull_request_target
+    jobs:
+      build:
+        steps:
+          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            with:
+              ref: ${{ github.event.pull_request.head.sha }}
+  - |
+    on:
+      pull_request_target:
+        types: [opened]
+    jobs:
+      build:
+        steps:
+          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            with:
+              ref: refs/pull/${{ github.event.number }}/merge
+  - |
+    on: [push, pull_request_target]
+    jobs:
+      build:
+        steps:
+          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            with:
+              repository: ${{ github.event.pull_request.head.repo.full_name }}
