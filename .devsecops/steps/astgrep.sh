@@ -7,7 +7,7 @@ cd "$root" || exit 1
 # shellcheck source=../lib/staged.sh
 source "$root/.devsecops/lib/staged.sh"
 staged_skip_unless 'Rust files' '\.rs$' '^sgconfig\.yml$' \
-  '^config/ast-grep/.*$'
+  '^config/ast-grep/.*$' '^\.github/workflows/.*$'
 config=config/ast-grep/sgconfig.yml
 rules_dir=config/ast-grep/rules
 tests_dir=config/ast-grep/tests
@@ -59,8 +59,9 @@ if [[ -n $problems ]]; then
 fi
 
 ast-grep test --config "$config" --skip-snapshot-tests || exit 1
-if [[ -d crates ]]; then
-  ast-grep scan --config "$config" . || exit 1
+if [[ -d crates || -d .github/workflows ]]; then
+  # Hidden directories are skipped by default; workflows live in .github.
+  ast-grep scan --config "$config" --no-ignore hidden --globs '!.git' . || exit 1
 else
   printf 'astgrep: nothing to scan\n'
 fi
