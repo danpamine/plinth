@@ -1,0 +1,15 @@
+# Protected paths: the list of .devsecops/steps/guard.sh is the source.
+# tests/agents-parity.test.sh compares this file with it.
+AGENTS.md @danpamine
+CLAUDE.md @danpamine
+/docs/SPEC.md @danpamine
+.claude/ @danpamine
+.opencode/ @danpamine
+/.devsecops/ @danpamine
+/hooks/ @danpamine
+/config/ @danpamine
+/.github/ @danpamine
+/allowed_signers @danpamine
+/rust-toolchain.toml @danpamine
+/deny.toml @danpamine
+/docs/adr/ @danpamine
