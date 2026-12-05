@@ -75,11 +75,11 @@ else
 fi
 
 protected=(
-  AGENTS.md
-  CLAUDE.md
+  ':(glob)**/AGENTS.md'
+  ':(glob)**/CLAUDE.md'
   docs/SPEC.md
-  .claude/
-  .opencode/
+  ':(glob)**/.claude/**'
+  ':(glob)**/.opencode/**'
   .devsecops/
   hooks/
   config/

@@ -191,6 +191,43 @@ check_failure 'wrongly signed protected change fails the guard' "$rc"
 assert_contains 'wrong signer is reported' \
   "$(cat "$tmp/wrong.log")" 'unsigned or untrusted'
 
+commit_nested() {
+  local dir=$1 kind=$2 path=$3
+  mkdir -p "$dir/${path%/*}" || exit 1
+  printf 'planted\n' > "$dir/$path" || exit 1
+  git -C "$dir" add "$path" || exit 1
+  case $kind in
+    unsigned)
+      GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
+        commit -q -m 'docs(agents): plant nested file' ;;
+    signed)
+      GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+        -c user.signingkey="$key_a.pub" commit -q -S \
+        -m 'docs(agents): signed nested file' ;;
+  esac
+}
+
+n=0
+for nested in crates/cli/AGENTS.md crates/cli/CLAUDE.md \
+  crates/cli/.claude/settings.json crates/cli/.opencode/opencode.jsonc \
+  apps/web/deep/.claude/agents/x.md apps/web/deep/AGENTS.md; do
+  n=$((n + 1))
+  dir=$tmp/nested-unsigned-$n
+  nested_base=$(make_repo "$dir")
+  commit_nested "$dir" unsigned "$nested"
+  run_guard "$dir" "$nested_base" "$tmp/nested-unsigned-$n.log"
+  rc=$?
+  check_failure "an unsigned $nested fails the guard" "$rc"
+  assert_contains "an unsigned $nested is named" \
+    "$(cat "$tmp/nested-unsigned-$n.log")" "$nested"
+
+  dir=$tmp/nested-signed-$n
+  nested_base=$(make_repo "$dir")
+  commit_nested "$dir" signed "$nested"
+  run_guard "$dir" "$nested_base" "$tmp/nested-signed-$n.log"
+  check "a signed $nested passes the guard" "$?" '0'
+done
+
 self_signed=$tmp/self-signed
 self_signed_base=$(make_repo_with_signers "$self_signed")
 commit_signer_change "$self_signed" "$key_b.pub"

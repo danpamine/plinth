@@ -177,11 +177,7 @@ while IFS= read -r path; do
   [ -n "$path" ] || continue
   require_ask "\"Edit(./$path)\""
 done <<'EOF'
-AGENTS.md
-CLAUDE.md
 docs/SPEC.md
-.claude/**
-.opencode/**
 .devsecops/**
 hooks/**
 config/**
@@ -189,6 +185,16 @@ config/**
 allowed_signers
 rust-toolchain.toml
 deny.toml
+EOF
+
+while IFS= read -r path; do
+  [ -n "$path" ] || continue
+  require_ask "\"Edit($path)\""
+done <<'EOF'
+**/AGENTS.md
+**/CLAUDE.md
+**/.claude/**
+**/.opencode/**
 EOF
 
 while IFS= read -r rule; do
@@ -214,11 +220,11 @@ while IFS= read -r resource; do
   rule="$rule \"effect\": \"ask\" }"
   require_line "$opencode_config" "$rule"
 done <<'EOF'
-AGENTS.md
-CLAUDE.md
+**/AGENTS.md
+**/CLAUDE.md
 docs/SPEC.md
-.claude/*
-.opencode/*
+**/.claude/**
+**/.opencode/**
 .devsecops/*
 hooks/*
 config/*
