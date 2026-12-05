@@ -101,7 +101,7 @@ if [[ -f $step ]]; then
     'PRIVATE KEY'
 fi
 
-make_repo() {
+make_repo_no_signers() {
   local dir=$1
   mkdir -p "$dir" || exit 1
   git init -q "$dir" || exit 1
@@ -111,7 +111,6 @@ make_repo() {
   git -C "$dir" add README.md || exit 1
   GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q -m 'chore(repo): base' \
     || exit 1
-  bash "$step" --signer-key "$key_a.pub" > "$dir/allowed_signers" || exit 1
   git -C "$dir" rev-parse HEAD
 }
 
@@ -127,6 +126,10 @@ make_repo_with_signers() {
   GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q -m 'chore(repo): base' \
     || exit 1
   git -C "$dir" rev-parse HEAD
+}
+
+make_repo() {
+  make_repo_with_signers "$@"
 }
 
 commit_signer_change() {
@@ -204,12 +207,30 @@ run_guard "$trusted" "$trusted_base" "$tmp/trusted.log"
 check 'the first key can add a second signer' "$?" '0'
 
 bootstrap=$tmp/bootstrap
-bootstrap_base=$(make_repo "$bootstrap")
+bootstrap_base=$(make_repo_no_signers "$bootstrap")
+bash "$step" --signer-key "$key_a.pub" > "$bootstrap/allowed_signers" || exit 1
 commit_protected "$bootstrap" signed
 run_guard "$bootstrap" "$bootstrap_base" "$tmp/bootstrap.log"
-check 'bootstrap uses the working-tree allowed_signers' "$?" '0'
-assert_contains 'bootstrap signer is accepted' \
-  "$(cat "$tmp/bootstrap.log")" 'protected changes are signed'
+rc=$?
+check_failure 'an untracked working-tree allowed_signers is never read' "$rc"
+assert_contains 'untracked trust list names the missing base list' \
+  "$(cat "$tmp/bootstrap.log")" 'missing allowed_signers'
+
+self_added=$tmp/self-added
+self_added_base=$(make_repo_no_signers "$self_added")
+bash "$step" --signer-key "$key_a.pub" > "$self_added/allowed_signers" || exit 1
+git -C "$self_added" add allowed_signers || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$self_added" -c gpg.format=ssh \
+  -c user.signingkey="$key_a.pub" commit -q -S \
+  -m 'docs(agents): add own trust list' || exit 1
+commit_protected "$self_added" signed
+run_guard "$self_added" "$self_added_base" "$tmp/self-added.log"
+rc=$?
+check_failure 'a branch cannot authorize its own key' "$rc"
+assert_contains 'self-added trust list names the base commit' \
+  "$(cat "$tmp/self-added.log")" "${self_added_base:0:12}"
+assert_contains 'self-added trust list names the missing list' \
+  "$(cat "$tmp/self-added.log")" 'missing allowed_signers'
 
 tmpdir=$tmp/guard-tmp
 mkdir -p "$tmpdir" || exit 1
@@ -233,6 +254,8 @@ rc=$?
 check_failure 'a missing allowed_signers fails the guard' "$rc"
 assert_contains 'missing allowed_signers is reported' \
   "$(cat "$tmp/no-signers.log")" 'missing allowed_signers'
+assert_contains 'missing allowed_signers names the base commit' \
+  "$(cat "$tmp/no-signers.log")" "${no_signers_base:0:12}"
 
 make_clean_merge() {
   local dir=$1 branch=$2
