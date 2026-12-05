@@ -48,6 +48,9 @@ by id.
   tool.
 - Never write a file with a script, a heredoc, a redirection (`>`, `>>`),
   an in-place flag (`sed -i`, `perl -i`) or `tee`.
+- The permission rules of both tools deny the interpreters and the in-place
+  flags, but heredocs and redirections stay open in the tools. For those the
+  rule is by instruction, and the signed-commit guard is the control.
 - Formatters and generators of the pipeline and of the Rust toolchain (for
   example `cargo fmt` and `cargo update`) are allowed, because rewriting
   files is their documented function. Run them; do not reproduce their
