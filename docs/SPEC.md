@@ -62,9 +62,10 @@ check.
 - **Requirement:** A pack is a directory with a `pack.toml` and a `files/`
   tree. Stacks are data, not code. Packs are embedded in the binary; a
   `--packs-dir` option overrides them for development.
-- **Acceptance:** Given a new directory with a valid `pack.toml`, when it is
-  passed with `--packs-dir`, then `plinth new` can use it without changing
-  Rust code.
+- **Acceptance:** Given a directory that contains one subdirectory per
+  pack, each with a valid `pack.toml`, including the core pack and the
+  selected API stack, when it is passed with `--packs-dir`, then
+  `plinth new` can use it without changing Rust code.
 
 ### R-003 — Placeholders
 
@@ -388,3 +389,6 @@ check.
 - 2026-11-30: R-003 amended per ADR-002: placeholders are `<% ... %>`
   markers in file contents and `@@name@@` markers in file names. Acceptance
   is a literal search for `<%` and `@@`.
+- 2026-11-30: R-002 acceptance reworded per ADR-004: `--packs-dir`
+  points at a packs root with one subdirectory per pack, including core
+  and the selected API stack.
