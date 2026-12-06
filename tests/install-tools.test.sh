@@ -104,6 +104,9 @@ lock=$fixture/tools.lock
   printf 'version = 1\n'
   for i in "${!tools[@]}"; do
     printf '\n[tools.%s]\nversion = "%s"\n' "${tools[$i]}" "${versions[$i]}"
+    printf 'source = "checksum-file"\n'
+    printf '\n[tools.%s.archive]\n%s = "%s"\n' \
+      "${tools[$i]}" "$platform" "$(hash_of "$archives/${assets[$i]}")"
     printf '\n[tools.%s.sha256]\n%s = "%s"\n' \
       "${tools[$i]}" "$platform" "$digest"
   done
@@ -146,7 +149,54 @@ run_install "$tmp/tampered.log" "$tampered" "$lock" "$bad_bin"
 rc=$?
 check_failure 'a tampered archive fails installation' "$rc"
 assert_contains 'the tampered tool is named' \
-  "$(cat "$tmp/tampered.log")" 'sha256 mismatch for trivy'
+  "$(cat "$tmp/tampered.log")" 'archive sha256 mismatch for trivy on'
+assert_contains 'the tampered platform is named' \
+  "$(cat "$tmp/tampered.log")" "on $platform"
+check 'a tampered archive is not extracted' \
+  "$([[ -e $bad_bin/trivy ]] && printf yes || printf no)" no
+
+# An archive that cannot be extracted must still fail on its hash first.
+garbled=$tmp/garbled
+mkdir -p "$garbled" || exit 1
+for asset in "${assets[@]}"; do
+  cp "$archives/$asset" "$garbled/" || exit 1
+done
+printf 'not an archive\n' > "$garbled/trivy_0.76.2_Linux-64bit.tar.gz"
+run_install "$tmp/garbled.log" "$garbled" "$lock" "$tmp/garbled-bin"
+rc=$?
+check_failure 'a garbled archive fails installation' "$rc"
+assert_contains 'the archive hash is checked before extraction' \
+  "$(cat "$tmp/garbled.log")" 'archive sha256 mismatch for trivy'
+
+wrong_binary=$tmp/wrong-binary.lock
+awk '
+  /^\[tools\.gitleaks\.sha256\]$/ { inside = 1; print; next }
+  /^\[/ { inside = 0 }
+  inside && /^x86_64-unknown-linux-gnu = / {
+    print "x86_64-unknown-linux-gnu = \"" sprintf("%064d", 0) "\""
+    next
+  }
+  { print }
+' "$lock" > "$wrong_binary"
+run_install "$tmp/wrong-binary.log" "$archives" "$wrong_binary" \
+  "$tmp/wrong-binary-bin"
+rc=$?
+check_failure 'a wrong binary hash fails installation' "$rc"
+assert_contains 'the binary mismatch names the tool and platform' \
+  "$(cat "$tmp/wrong-binary.log")" "binary sha256 mismatch for gitleaks on $platform"
+
+no_archive=$tmp/no-archive.lock
+awk '
+  /^\[tools\.cargo-llvm-cov\.archive\]$/ { inside = 1; next }
+  /^\[/ { inside = 0 }
+  !inside { print }
+' "$lock" > "$no_archive"
+run_install "$tmp/no-archive.log" "$archives" "$no_archive" \
+  "$tmp/no-archive-bin"
+rc=$?
+check_failure 'a missing archive hash fails installation' "$rc"
+assert_contains 'the missing archive hash is reported' \
+  "$(cat "$tmp/no-archive.log")" 'no archive sha256 for cargo-llvm-cov'
 
 missing=$tmp/missing.lock
 awk '

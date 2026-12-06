@@ -102,7 +102,20 @@ if [[ -f $lock ]]; then
     [[ $name == cargo-deny ]] && expected=3
     check "tools.lock has $expected hashes for $name" \
       "$(hash_count "tools.$name.sha256" "$lock")" "$expected"
+    check "tools.lock has $expected archive hashes for $name" \
+      "$(hash_count "tools.$name.archive" "$lock")" "$expected"
+    case $(lock_value "tools.$name" source "$lock") in
+      checksum-file | release-digest) source_ok=yes ;;
+      *) source_ok=no ;;
+    esac
+    check "tools.lock records the source of $name" "$source_ok" yes
   done
+  for name in ast-grep cargo-llvm-cov; do
+    check "$name archive hash comes from the release digest" \
+      "$(lock_value "tools.$name" source "$lock")" release-digest
+  done
+  check 'tools.lock no longer relies on the first download' \
+    "$(grep -c 'first download' "$lock")" 0
 fi
 
 runner_root=$tmp/runner-root
