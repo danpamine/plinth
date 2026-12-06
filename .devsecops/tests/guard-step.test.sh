@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for the guard step: protected changes need an allowed signature.
 # Signing keys are generated inside the fixture; no owner private key is read.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

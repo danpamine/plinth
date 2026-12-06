@@ -2,7 +2,7 @@
 # Self-tests for the staged-file filter of pre-commit: the helper, the Rust
 # format step and the secret step. cargo and gitleaks are stubs that record
 # how they were called, so no tool needs to be installed.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for the step-to-mode matrix of the runner. The runner is copied
 # next to stub steps, so this test needs no tool and never runs a real step.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

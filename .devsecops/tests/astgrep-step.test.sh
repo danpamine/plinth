@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Self-tests for the ast-grep step: rule examples and a code scan.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

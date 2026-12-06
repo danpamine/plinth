@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for the coverage step: a 100% line gate and no exclusion
 # annotations. Each fixture is a small crate run through the real step.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

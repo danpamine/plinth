@@ -2,7 +2,7 @@
 # Self-tests for the self-tests pipeline step: a passing fixture, a failing
 # fixture and an empty tree. Which modes run the step is checked by
 # runner-modes.test.sh.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

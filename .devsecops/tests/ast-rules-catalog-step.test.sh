@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for the ast-rules-catalog step: every rule file has one catalog
 # entry with a reason, and every entry has a rule file.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 
