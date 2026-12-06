@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for the offline path of install-tools.sh. Fake archives carry
 # the real asset names from tools.lock; no network or released binary is used.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

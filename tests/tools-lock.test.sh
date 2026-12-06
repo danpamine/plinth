@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for tools.lock and its binary verifier.
 # Fixture binaries are ordinary files; no network or owner key is needed.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 
