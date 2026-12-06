@@ -52,6 +52,8 @@ register_step 'pre-commit ci' markdown 'Markdown lint' '' \
   "$SCRIPT_DIR/steps/markdown.sh"
 register_step 'pre-commit ci' astgrep 'ast-grep' '' \
   "$SCRIPT_DIR/steps/astgrep.sh"
+register_step 'pre-commit ci' ast-rules-catalog 'AST rules catalog' '' \
+  "$SCRIPT_DIR/steps/ast-rules-catalog.sh"
 register_step 'pre-push ci' rust-clippy 'Rust clippy' '' \
   "$SCRIPT_DIR/steps/rust-clippy.sh"
 register_step 'pre-push ci' rust-deny 'Rust deny' '' \

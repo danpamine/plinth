@@ -44,11 +44,11 @@ pre_push=$(steps_of pre-push)
 ci=$(steps_of ci)
 
 check 'pre-commit holds the fast checks of the commit' "$pre_commit" \
-  'rust-format markdown astgrep secrets'
+  'rust-format markdown astgrep ast-rules-catalog secrets'
 check 'pre-push holds the heavier checks' "$pre_push" \
   'self-tests rust-build rust-clippy rust-deny coverage guard'
 check 'ci runs every step' "$ci" \
-  'self-tests rust-build rust-format tools-lock markdown astgrep rust-clippy rust-deny coverage secrets sbom vulnerability guard'
+  'self-tests rust-build rust-format tools-lock markdown astgrep ast-rules-catalog rust-clippy rust-deny coverage secrets sbom vulnerability guard'
 
 repeated=''
 for id in $pre_commit; do
