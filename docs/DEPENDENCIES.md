@@ -10,7 +10,8 @@ Each entry is a `###` heading with the exact crate or tool name, followed by:
 - **Why not the standard library**: why the standard library or an existing
   dependency is not enough.
 - **Maintenance cost**: what keeping it costs.
-- **Reason**: the ADR or issue that approved it.
+- **Reason**: the ADR, issue or spec text that introduced it. When no document
+  records the choice of the tool itself, the entry says so.
 
 ## Rust crates
 
@@ -45,7 +46,8 @@ means new hashes in a reviewed change to a protected file.
   trees in several languages, which `grep` and `clippy` do not cover.
 - **Maintenance cost**: a version bump can change rule matching, so the rule
   tests must pass after it.
-- **Reason**: issue #11.
+- **Reason**: issue #11, and `docs/SPEC.md` section 4, which lists the ast-grep
+  rules enforced on plinth itself.
 
 ### gitleaks
 
@@ -54,7 +56,8 @@ means new hashes in a reviewed change to a protected file.
   are not rewritten in the pipeline.
 - **Maintenance cost**: a bump updates the lock hashes and the rule names the
   secret self-test expects.
-- **Reason**: issue #10 and ER-009.
+- **Reason**: issue #10 asks for a secret scan and ER-009 forbids secrets in
+  commits. No ADR or issue records the choice of gitleaks.
 
 ### trivy
 
@@ -64,7 +67,8 @@ means new hashes in a reviewed change to a protected file.
   a scanner provides.
 - **Maintenance cost**: a bump updates the lock hashes; the step runs in `ci`
   only.
-- **Reason**: issue #10.
+- **Reason**: issue #10 asks for a dependency vulnerability step. No ADR or
+  issue records the choice of Trivy.
 
 ### cargo-deny
 
@@ -73,7 +77,8 @@ means new hashes in a reviewed change to a protected file.
   sources.
 - **Maintenance cost**: no `x86_64-apple-darwin` asset exists in the pinned
   release, as `tools.lock` notes.
-- **Reason**: issue #8.
+- **Reason**: issue #8, and `docs/SPEC.md` section 4, which lists `cargo-deny`
+  among the rules enforced on plinth itself.
 
 ### cargo-llvm-cov
 
@@ -81,7 +86,9 @@ means new hashes in a reviewed change to a protected file.
 - **Why not the standard library**: `cargo test` does not report coverage.
 - **Maintenance cost**: it depends on the LLVM tools of the pinned toolchain,
   so a toolchain bump can need a new version.
-- **Reason**: issue #9 and ADR-004.
+- **Reason**: issue #9 asks for the 100% line gate, and the Coverage note of
+  ADR-004 names the `cargo llvm-cov` command the step runs. No ADR or issue
+  records the choice of the tool.
 
 ### cargo-cyclonedx
 
@@ -89,4 +96,5 @@ means new hashes in a reviewed change to a protected file.
 - **Why not the standard library**: Cargo does not produce an SBOM.
 - **Maintenance cost**: a bump updates the lock hashes; the SBOM self-test
   checks the output.
-- **Reason**: issue #10.
+- **Reason**: issue #10 asks for an SBOM. No ADR or issue records the choice
+  of cargo-cyclonedx.
