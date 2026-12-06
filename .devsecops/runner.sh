@@ -48,6 +48,8 @@ register_step 'pre-commit ci' rust-format 'Rust format' '' \
   "$SCRIPT_DIR/steps/rust-format.sh"
 register_step 'ci' tools-lock 'Tools lock' '' \
   "$SCRIPT_DIR/steps/tools-lock.sh"
+register_step 'pre-push ci' dependencies 'Dependencies' '' \
+  "$SCRIPT_DIR/steps/dependencies.sh"
 register_step 'pre-commit ci' markdown 'Markdown lint' '' \
   "$SCRIPT_DIR/steps/markdown.sh"
 register_step 'pre-commit ci' astgrep 'ast-grep' '' \

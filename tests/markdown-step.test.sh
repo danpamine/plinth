@@ -107,9 +107,9 @@ steps_of() {
 check 'pre-commit registers markdown with the fast checks' \
   "$(steps_of pre-commit)" 'rust-format markdown astgrep ast-rules-catalog secrets'
 check 'pre-push never repeats markdown' "$(steps_of pre-push)" \
-  'self-tests rust-build rust-clippy rust-deny coverage guard'
+  'self-tests rust-build dependencies rust-clippy rust-deny coverage guard'
 check 'ci registers markdown with every step' "$(steps_of ci)" \
-  'self-tests rust-build rust-format tools-lock markdown astgrep ast-rules-catalog rust-clippy rust-deny coverage secrets sbom vulnerability guard'
+  'self-tests rust-build rust-format tools-lock dependencies markdown astgrep ast-rules-catalog rust-clippy rust-deny coverage secrets sbom vulnerability guard'
 
 # The stub records arguments and reports any Markdown line over 80 columns.
 bin=$tmp/bin
