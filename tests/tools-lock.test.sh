@@ -118,11 +118,11 @@ steps_of() {
     awk '/^ [a-z]/ { print $1 }' | tr '\n' ' ' | sed 's/ $//'
 }
 check 'pre-commit does not verify tools.lock' "$(steps_of pre-commit)" \
-  'rust-format markdown astgrep secrets'
+  'rust-format markdown astgrep ast-rules-catalog secrets'
 check 'pre-push does not verify tools.lock' "$(steps_of pre-push)" \
   'self-tests rust-build rust-clippy rust-deny coverage guard'
 check 'ci verifies tools.lock before the Markdown step' "$(steps_of ci)" \
-  'self-tests rust-build rust-format tools-lock markdown astgrep rust-clippy rust-deny coverage secrets sbom vulnerability guard'
+  'self-tests rust-build rust-format tools-lock markdown astgrep ast-rules-catalog rust-clippy rust-deny coverage secrets sbom vulnerability guard'
 
 fixture=$tmp/fixture
 mkdir -p "$fixture" || exit 1
