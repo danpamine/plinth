@@ -12,6 +12,7 @@
 # macOS, whose /bin/bash is 3.2. The DAG semantics are the same: a step
 # runs when every dependency is OK or SKIP; a FAIL or BLOCKED dependency
 # blocks it and the step does not run.
+set -u -o pipefail
 
 ENGINE_SKIP_CODE=10
 ENGINE_TAIL_LINES=25

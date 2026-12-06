@@ -1,0 +1,21 @@
+id: shell-needs-strict-mode
+language: bash
+severity: error
+message: 'Shell scripts must `set -u`; bash scripts must also `set -o pipefail`.'
+rule:
+  kind: program
+  any:
+    - not:
+        has:
+          stopBy: end
+          kind: command
+          regex: '^set\s+(\S+\s+)*(-[A-Za-z]*u[A-Za-z]*|-o\s+nounset)(\s|$)'
+    - all:
+        - has:
+            kind: comment
+            regex: '^#!.*bash'
+        - not:
+            has:
+              stopBy: end
+              kind: command
+              regex: '^set\s+(\S+\s+)*-[A-Za-z]*o\s+pipefail(\s|$)'

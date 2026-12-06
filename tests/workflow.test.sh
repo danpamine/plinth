@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Self-tests for the GitHub Actions workflow that runs the ci pipeline.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

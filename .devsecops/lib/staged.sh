@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Helpers for steps that only matter when files of one kind are staged.
 # Sourced by steps, never executed. bash 3.2 compatible (macOS /bin/bash).
+set -u -o pipefail
 #
 # The filter applies to the pre-commit mode only. pre-push and ci always run
 # the whole step, because they check what leaves the machine and ci cannot

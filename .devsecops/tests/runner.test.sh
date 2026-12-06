@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for the pipeline runner: DAG blocking, the four labels and
 # their colors, the three modes, the exit code and graph validation.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for the secret, SBOM and vulnerability steps. Each step runs
 # against a clean fixture; the destructive checks use dirty fixtures.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-tests for the Markdown lint step. The tool is stubbed so the step's
 # own contract is checked without a network download or a preinstalled tool.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

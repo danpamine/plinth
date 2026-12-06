@@ -1,0 +1,48 @@
+id: shell-needs-strict-mode
+valid:
+  - |
+    #!/usr/bin/env bash
+    set -u -o pipefail
+    echo ok
+  - |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo ok
+  - |
+    #!/usr/bin/env bash
+    set -eu
+    set -o pipefail
+    echo ok
+  - |
+    #!/usr/bin/env bash
+    set -o nounset
+    set -o pipefail
+    echo ok
+  - |
+    #!/bin/sh
+    set -u
+    echo ok
+  - |
+    # shellcheck shell=bash
+    set -u
+    set -o pipefail
+invalid:
+  - |
+    #!/usr/bin/env bash
+    echo ok
+  - |
+    #!/usr/bin/env bash
+    set -e
+    echo ok
+  - |
+    #!/bin/sh
+    set -e
+    echo ok
+  - |
+    #!/usr/bin/env bash
+    set -u
+    echo ok
+  - |
+    #!/usr/bin/env bash
+    set -o pipefail
+    echo ok

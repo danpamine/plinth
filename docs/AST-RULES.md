@@ -13,6 +13,8 @@ when an entry has no rule file, or when an entry has no reason.
   it or reference an issue (ER-005).
 - `no-coverage-hiding`: Coverage is 100% with no exclusion annotations. Do
   not hide code from the report (ER-005).
+- `no-curl-pipe-shell`: Piping a download into a shell runs code nobody
+  reviewed or verified. Download the file, check it, then run it.
 - `no-fs-in-layers`: No file-system I/O in domain and application. File
   access belongs in the CLI adapter (ADR-001).
 - `no-hash-collections-in-layers`: `HashMap` and `HashSet` iterate in an
@@ -46,6 +48,9 @@ when an entry has no rule file, or when an entry has no reason.
   random generator (ADR-001). Inject the generator.
 - `no-trivial-assertion`: An assertion that can never fail proves nothing and
   inflates coverage (ER-004, ER-005).
+- `shell-needs-strict-mode`: A shell script without `set -u` hides typos in
+  variable names. Bash scripts also need `set -o pipefail`, so a failing
+  stage of a pipe is not lost. A POSIX `sh` hook cannot rely on `pipefail`.
 - `test-needs-assertion`: A test without an assertion passes whatever the
   code does. Assert something; `should_panic` counts.
 - `todo-needs-issue-reference`: A TODO or FIXME without an issue reference is

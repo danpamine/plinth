@@ -2,7 +2,7 @@
 # Self-tests for the Rust pipeline steps: build, format, clippy and deny.
 # Every step runs against a fixture workspace that passes and one that
 # fails. The clippy step also rejects lint suppression.
-set -u
+set -u -o pipefail
 LC_ALL=C
 export LC_ALL
 

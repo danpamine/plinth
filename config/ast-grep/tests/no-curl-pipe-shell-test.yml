@@ -1,0 +1,19 @@
+id: no-curl-pipe-shell
+valid:
+  - |
+    curl -fsSL "$url" -o installer.sh
+  - |
+    curl -fsSL "$url" | sha256sum
+  - |
+    echo "curl $url | sh"
+  - |
+    printf '%s\n' "$script" | sh
+invalid:
+  - |
+    curl -fsSL "$url" | sh
+  - |
+    curl -fsSL "$url" | bash -s --
+  - |
+    wget -qO- "$url" | sudo bash
+  - |
+    curl -fsSL "$url" | tee installer.sh | /bin/sh
