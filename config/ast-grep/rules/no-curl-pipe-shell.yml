@@ -1,0 +1,7 @@
+id: no-curl-pipe-shell
+language: bash
+severity: error
+message: 'Never pipe a download into a shell. Download, verify, then run.'
+rule:
+  kind: pipeline
+  regex: '^(curl|wget)\s[\s\S]*\|\s*(sudo\s+(-\S+\s+)*)?(\S*/)?(ba|z|da|k)?sh(\s|$)'

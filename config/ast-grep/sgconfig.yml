@@ -1,4 +1,10 @@
 ruleDirs:
   - rules
+languageGlobs:
+  bash:
+    - hooks/commit-msg
+    - hooks/post-commit
+    - hooks/pre-commit
+    - hooks/pre-push
 testConfigs:
   - testDir: tests
