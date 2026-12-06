@@ -50,7 +50,7 @@ lock_tools() {
     name = $0
     sub(/^\[tools\./, "", name)
     sub(/\]$/, "", name)
-    if (name !~ /\.sha256$/) print name
+    if (name !~ /\.(sha256|archive)$/) print name
   }' "$1"
 }
 
@@ -163,6 +163,8 @@ while IFS= read -r name; do
   [[ -n $version ]] || fail "tools.lock has no version for $name"
   expected=$(lock_value "$lock" "$name.sha256" "$platform")
   [[ -n $expected ]] || fail "no sha256 for $name on $platform"
+  expected_archive=$(lock_value "$lock" "$name.archive" "$platform")
+  [[ -n $expected_archive ]] || fail "no archive sha256 for $name on $platform"
 
   asset=$(asset_for "$name" "$version" "$platform")
   archive=$tmp/$asset
@@ -174,10 +176,14 @@ while IFS= read -r name; do
     curl -fsSL "$url" -o "$archive" || fail "download failed: $url"
   fi
 
+  actual=$(hash_file "$archive")
+  [[ $actual == "$expected_archive" ]] ||
+    fail "archive sha256 mismatch for $name on $platform (expected $expected_archive, got $actual)"
+
   binary=$(extract_binary "$name" "$archive" "$tmp/extract-$name")
   actual=$(hash_file "$binary")
   [[ $actual == "$expected" ]] ||
-    fail "sha256 mismatch for $name on $platform (expected $expected, got $actual)"
+    fail "binary sha256 mismatch for $name on $platform (expected $expected, got $actual)"
   install -m 755 "$binary" "$bin_dir/$name" ||
     fail "cannot install $name into $bin_dir"
   printf 'install-tools: %s %s installed\n' "$name" "$version"

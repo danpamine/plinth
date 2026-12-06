@@ -1,13 +1,23 @@
-# sha256 of the extracted tool binary, not the release archive.
+# Each tool pins two sha256 values per platform:
+#   [tools.NAME.archive] the downloaded release archive, checked before
+#                        extraction;
+#   [tools.NAME.sha256]  the extracted tool binary, checked before install.
 # Versions and asset names come from the publishers' release pages.
-# gitleaks, trivy, cargo-deny and cargo-cyclonedx archives were checked
-# against the publishers' checksum files before extraction.
-# ast-grep and cargo-llvm-cov publish no checksum file; their hashes come
-# from the first download of the release assets.
+# `source` says where the archive hash comes from:
+#   checksum-file   the publisher's checksum file for the release;
+#   release-digest  the asset digest that GitHub reports for the release,
+#                   used when the publisher ships no checksum file.
 version = 1
 
 [tools.rumdl]
 version = "0.3.10"
+source = "checksum-file"
+
+[tools.rumdl.archive]
+x86_64-unknown-linux-gnu = "21d03418add1dee37337fab0efd956db6797454c28626978d104219b946616fd"
+aarch64-unknown-linux-gnu = "6a2024ebd2841034e311e6447196a1a669ba089f1949fd3ae444305edd4b66c7"
+x86_64-apple-darwin = "c454cfb398a05afd7485b6651040fbc92c1583b2a8c8f4f42b073aef7c4bc8f1"
+aarch64-apple-darwin = "cc4980510625d9e676aa54608f0fdb3f50a157b7791cf4cef64994b11646bbe5"
 
 [tools.rumdl.sha256]
 x86_64-unknown-linux-gnu = "e78d9d4c761b5c724c6cb94b0249bccedfa4c6edaf3abb8bbc9abb12041e8e91"
@@ -17,6 +27,13 @@ aarch64-apple-darwin = "8f83e83da95289220f03237358239e74f6a3dd2f3dc1cbc3c576dc2d
 
 [tools.ast-grep]
 version = "0.51.3"
+source = "release-digest"
+
+[tools.ast-grep.archive]
+x86_64-unknown-linux-gnu = "22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47"
+aarch64-unknown-linux-gnu = "5b44fd68e78744934b359b07badce347d4197ed50b341d50f1f99d056ecedb08"
+x86_64-apple-darwin = "af04ed50179e51316a0139b8bb39502a3841d6c8e9fd9a4bac40987a8c7c3acd"
+aarch64-apple-darwin = "7954eab1e2803d1485f263377be7f359db6d3915312b5d773cd575eb009330b1"
 
 [tools.ast-grep.sha256]
 x86_64-unknown-linux-gnu = "9abc33cdb0e75c909bead3cefb94deccb1e4d71751392ff5f5bff7d1d09d6861"
@@ -26,6 +43,13 @@ aarch64-apple-darwin = "692f48460b123f3abb00e86f85dcbf72ce963d91bd66e8e0372a2f6b
 
 [tools.gitleaks]
 version = "8.30.1"
+source = "checksum-file"
+
+[tools.gitleaks.archive]
+x86_64-unknown-linux-gnu = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+aarch64-unknown-linux-gnu = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+x86_64-apple-darwin = "dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709"
+aarch64-apple-darwin = "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5"
 
 [tools.gitleaks.sha256]
 x86_64-unknown-linux-gnu = "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509"
@@ -35,6 +59,13 @@ aarch64-apple-darwin = "ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338
 
 [tools.trivy]
 version = "0.76.2"
+source = "checksum-file"
+
+[tools.trivy.archive]
+x86_64-unknown-linux-gnu = "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+aarch64-unknown-linux-gnu = "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3"
+x86_64-apple-darwin = "e08bb9ea449ecf66c6bfb03cbb8697c503ff33d35fc585c9747e3eaeb7ed4c7b"
+aarch64-apple-darwin = "ae7ea358326960406b703c77b2ac490190797d80b306b5b50c2a27221da0a5b8"
 
 [tools.trivy.sha256]
 x86_64-unknown-linux-gnu = "6a972c69606c7b3ea4c6bdcc6fc9332ea9ad38381624310c1e85cc77345909f3"
@@ -44,6 +75,14 @@ aarch64-apple-darwin = "7a15c426f963473a485a4f315e21f8e2c881269d500bf0de35da13a4
 
 [tools.cargo-deny]
 version = "0.22.2"
+source = "checksum-file"
+
+[tools.cargo-deny.archive]
+# The publisher ships musl archives for Linux; they run on glibc hosts.
+x86_64-unknown-linux-gnu = "9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf"
+aarch64-unknown-linux-gnu = "e35a08517fd126a360361b316af76fbbbb55e608ce765010a9b5a537851b80fd"
+aarch64-apple-darwin = "901e729e66a544985d85762b75d6e109e06a67372c8176a4faf7ef30ec2468cd"
+# No x86_64-apple-darwin asset exists in this release.
 
 [tools.cargo-deny.sha256]
 # The publisher ships musl binaries for Linux; they run on glibc hosts.
@@ -54,6 +93,13 @@ aarch64-apple-darwin = "266eef18b69cb21ae89440f0efb5ca7c0d01da72fdba1a414368bd47
 
 [tools.cargo-llvm-cov]
 version = "0.9.2"
+source = "release-digest"
+
+[tools.cargo-llvm-cov.archive]
+x86_64-unknown-linux-gnu = "1e0ed5c64f11e9217f7b9d7c776b3125eab26f27d49313919c909881a2fc7cff"
+aarch64-unknown-linux-gnu = "150331cd34177e52ec9aed2e32dfe624714030752b5436595281af15c778e38e"
+x86_64-apple-darwin = "07dbf196c2ad47ca6b30af993c19a6f487989c4986dc963d347d256bf814acd5"
+aarch64-apple-darwin = "5cd0bf7da3ccedd8cfbd7bf4eaad9083d3f1d47e6633e0c5fab2aeae3d1b2d2e"
 
 [tools.cargo-llvm-cov.sha256]
 x86_64-unknown-linux-gnu = "f4cab33830d5cd1a90cde830765a11c3eb8711cf189015602b7070b02f9c9f0a"
@@ -63,6 +109,13 @@ aarch64-apple-darwin = "56051d81dbd80214b13d9ed45a7fbc46f23489a3e31a470b91e0bd8c
 
 [tools.cargo-cyclonedx]
 version = "0.5.10"
+source = "checksum-file"
+
+[tools.cargo-cyclonedx.archive]
+x86_64-unknown-linux-gnu = "2e4ef64a53c0a38d4b7d805c593b5f47ecd29821e98d81e484d03abaa0edb95f"
+aarch64-unknown-linux-gnu = "6931b234914fa9be8686f46bd1ce71358b4be6d4cd3ce6b7082bec2313e59a8e"
+x86_64-apple-darwin = "5f14c5123796e278a7a655686162ef7158421836658540270bddfc481e51641c"
+aarch64-apple-darwin = "4c39e13494d51c9d7f63e2923e7afdb5648a7a806a9ed7684dbe3786d2e2d1da"
 
 [tools.cargo-cyclonedx.sha256]
 x86_64-unknown-linux-gnu = "5f428d2accd14bda6ae8d95efccda5d921a3562c526c170c3715e2251b560e57"

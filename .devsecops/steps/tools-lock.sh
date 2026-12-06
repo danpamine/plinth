@@ -64,7 +64,7 @@ lock_tools() {
     name = $0
     sub(/^\[tools\./, "", name)
     sub(/\]$/, "", name)
-    if (name !~ /\.sha256$/) print name
+    if (name !~ /\.(sha256|archive)$/) print name
   }' "$1"
 }
 
