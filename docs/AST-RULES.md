@@ -1,0 +1,57 @@
+# AST rules
+
+This is the catalog of every ast-grep rule under `config/ast-grep/rules/`
+(ER-010). Each entry gives the rule id and the reason it exists. The
+`ast-rules-catalog` pipeline step fails when a rule file has no entry here,
+when an entry has no rule file, or when an entry has no reason.
+
+## Rules
+
+- `no-anyhow-in-layers`: Domain and application return typed errors, so
+  callers can match on them. `anyhow` belongs to the CLI adapter (ADR-001).
+- `no-commented-out-code`: Commented-out code rots and hides intent. Delete
+  it or reference an issue (ER-005).
+- `no-coverage-hiding`: Coverage is 100% with no exclusion annotations. Do
+  not hide code from the report (ER-005).
+- `no-fs-in-layers`: No file-system I/O in domain and application. File
+  access belongs in the CLI adapter (ADR-001).
+- `no-hash-collections-in-layers`: `HashMap` and `HashSet` iterate in an
+  unstable order, which breaks deterministic output. Use `BTreeMap`,
+  `BTreeSet` or a `Vec`.
+- `no-ignored-result-in-test-files`: In the integration tests folder,
+  `let _ =` swallows a `Result` and hides a failure. Assert on it or use `?`.
+- `no-ignored-result-in-test`: In test code, `let _ =` swallows a `Result`
+  and hides a failure. Assert on it or use `?`.
+- `no-ignored-test`: No skipped tests (ER-005). Fix the test or delete it.
+- `no-lint-suppression`: No lint suppression of any kind (ER-005). Fix the
+  cause.
+- `no-process-in-layers`: No process spawning in domain and application.
+  Processes belong in the CLI adapter (ADR-001).
+- `no-pull-request-target-checkout`: A `pull_request_target` workflow runs
+  with secrets and a write token. Checking out pull request code there would
+  run untrusted code with those privileges.
+- `no-real-time-sleep-in-test-files`: Real waiting in the integration tests
+  folder makes tests slow and flaky, and tests never use the real clock
+  (ER-004). Inject the clock.
+- `no-real-time-sleep-in-test`: Real waiting in tests (`thread::sleep`,
+  `time::sleep`) makes them slow and flaky, and tests never use the real
+  clock (ER-004). Inject the clock.
+- `no-secrets-in-logs`: Never log a password, token or secret (ER-009).
+  Remove the field from the log call.
+- `no-system-clock-in-layers`: Domain and application never read the system
+  clock (ADR-001, ER-004). Inject the clock.
+- `no-thread-local`: `thread_local!` is hidden global state. Pass the context
+  explicitly so behavior stays deterministic and testable.
+- `no-thread-rng-in-layers`: Domain and application never draw from a global
+  random generator (ADR-001). Inject the generator.
+- `no-trivial-assertion`: An assertion that can never fail proves nothing and
+  inflates coverage (ER-004, ER-005).
+- `test-needs-assertion`: A test without an assertion passes whatever the
+  code does. Assert something; `should_panic` counts.
+- `todo-needs-issue-reference`: A TODO or FIXME without an issue reference is
+  never tracked. Name an issue such as `#123`.
+- `workflow-action-pinned-by-sha`: A tag or branch can move after review. Pin
+  every `uses:` by a full commit SHA to resist supply chain changes.
+- `workflow-least-privilege-permissions`: Declare top-level `permissions` and
+  grant no write access there. A job asks for more only where it needs it,
+  which limits what a compromised step can do.
