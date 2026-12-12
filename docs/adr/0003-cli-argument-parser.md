@@ -4,7 +4,7 @@
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-001, R-002, R-006, section 5 and section 7 Q7
-- Rules: PF-008 (owner decides), PF-009 (written reason)
+- Rules: the owner decides; ER-003 (written reason)
 
 ## Context
 
@@ -15,7 +15,7 @@ en,pt-BR,es] [--signer-key <public-key-file>] [--packs-dir <dir>]`
 `plinth-cli`, the command-line adapter, and must not pull I/O or clock
 concerns into the use cases.
 
-The parser is a new dependency. PF-009 requires a written reason, and
+The parser is a new dependency. ER-003 requires a written reason, and
 `deny.toml` requires its license to be allowed and its graph to avoid
 duplicate versions. The versions below were observed on 2026-11-30 and
 are not pinned here; issue #28 pins the chosen parser when it wires the
