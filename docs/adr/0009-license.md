@@ -1,6 +1,6 @@
 # 0009 - License of plinth and of generated output
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-11
 - Deciders: danpamine
 - Spec: none; no requirement of `docs/SPEC.md` covers the license
