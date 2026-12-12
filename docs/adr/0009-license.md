@@ -202,10 +202,9 @@ All sources accessed 2026-12-11.
 - S2: Apache Software Foundation, "Apache License, Version 2.0":
   <https://www.apache.org/licenses/LICENSE-2.0.txt>.
 - S3: GNU General Public License, version 3, and GNU Affero General
-  Public License, version 3, from the SPDX license list data:
-  <https://raw.githubusercontent.com/spdx/license-list-data/main/text/GPL-3.0-only.txt>
-  and
-  <https://raw.githubusercontent.com/spdx/license-list-data/main/text/AGPL-3.0-only.txt>.
+  Public License, version 3, as listed by SPDX:
+  <https://spdx.org/licenses/GPL-3.0-only.html> and
+  <https://spdx.org/licenses/AGPL-3.0-only.html>.
 - S4: SPDX, "Apache License 2.0": <https://spdx.org/licenses/Apache-2.0.html>.
 - S5: GitHub Terms of Service, section D.6, "Contributions Under
   Repository License":
