@@ -94,6 +94,29 @@ else
   check 'checkout is pinned to a full commit SHA' no yes
 fi
 
+checkouts=$(grep -c 'uses: actions/checkout@' "$workflow")
+check 'every checkout drops the persisted credentials' \
+  "$(grep -c 'persist-credentials: false' "$workflow")" "$checkouts"
+jobs=$(grep -c '^    runs-on:' "$workflow")
+check 'every job sets timeout-minutes' \
+  "$(grep -c '^    timeout-minutes: [0-9]' "$workflow")" "$jobs"
+assert_contains 'concurrency is keyed by ref' "$text" \
+  'group: ci-${{ github.ref }}'
+assert_contains 'runs on main are never cancelled' "$text" \
+  "cancel-in-progress: \${{ github.ref != 'refs/heads/main' }}"
+assert_contains 'a commit messages job exists' "$text" \
+  'name: commit messages'
+assert_contains 'commit messages runs only on pull requests' "$text" \
+  "if: github.event_name == 'pull_request'"
+assert_contains 'commit messages checks the pull request range' "$text" \
+  '.devsecops/commit-messages.sh "$BASE_SHA" "$HEAD_SHA"'
+assert_contains 'commit messages reads the base SHA from the event' "$text" \
+  'BASE_SHA: ${{ github.event.pull_request.base.sha }}'
+assert_contains 'commit messages reads the head SHA from the event' "$text" \
+  'HEAD_SHA: ${{ github.event.pull_request.head.sha }}'
+assert_not_contains 'no event value is expanded inside a run command' \
+  "$(grep -E '^\s+run:' "$workflow")" '${{'
+
 protected=$(cat "$agents")
 assert_contains 'AGENTS.md lists .github as protected' "$protected" '.github/'
 step=$(cat "$guard")
