@@ -5,7 +5,7 @@
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-002, R-018, R-019, section 4 and section 5
   Q7
-- Rules: PF-008 (owner decides), PF-009 (written reason)
+- Rules: the owner decides; ER-003 (written reason)
 
 ## Context
 

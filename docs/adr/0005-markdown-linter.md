@@ -4,7 +4,7 @@
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-008, R-010, R-023, section 5 Q7
-- Rules: PF-008 (owner decides), PF-009 (written reason)
+- Rules: the owner decides; ER-003 (written reason)
 
 ## Context
 
@@ -13,8 +13,8 @@ the default markdownlint rules (80 columns), without suppression comments
 or relaxed configuration. R-010 assigns the step to `pre-commit` and
 `ci`. R-008 requires one sha256 per supported platform for downloadable
 tools. Section 5 (Q7) leaves the choice to this ADR and names a Node CLI
-and a native binary as the two families to compare. PF-008 gives the
-decision to the owner; PF-009 requires the written reason below.
+and a native binary as the two families to compare. The owner makes the
+decision; ER-003 requires the written reason below.
 
 The generated pipeline is shell based. Every extra runtime is a tool the
 generated project must fetch, verify and keep current on Linux and
@@ -106,7 +106,7 @@ Approve rumdl for the `markdown` step, subject to the parity guard in
 the Rule coverage section. It removes a Node runtime from every
 generated project, fits the one-hash-per-platform rule in R-008 and
 still covers every markdownlint rule ID. The guard is a written reason
-under PF-009: the only configuration allowed is the one that restores
+under ER-003: the only configuration allowed is the one that restores
 markdownlint defaults and rejects suppression comments. Issue #13 must
 test that a line over 80 columns fails in `pre-commit` and `ci`, that a
 disabled rule or a raised limit fails, and that repository Markdown

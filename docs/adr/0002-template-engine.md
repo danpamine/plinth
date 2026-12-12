@@ -4,7 +4,7 @@
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-002, R-003, R-018, section 5 and section 7 Q7
-- Rules: PF-008 (owner decides), PF-009 (written reason)
+- Rules: the owner decides; ER-003 (written reason)
 
 ## Context
 
@@ -20,7 +20,7 @@ of a file name, so it has to survive shells, globs and operating-system
 rules as well as the parser. The content survey and the name survey
 below are therefore separate.
 
-The engine is a new dependency. PF-009 needs a written reason, and
+The engine is a new dependency. ER-003 needs a written reason, and
 `deny.toml` needs the license to be in its allowlist and the graph to
 avoid duplicate versions. The versions below were observed on 2026-11-30
 and are not pinned here; issue #26 pins the chosen engine when it
