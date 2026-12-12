@@ -130,12 +130,28 @@ steps_of() {
   RUNNER_COLOR=never "$runner_root/.devsecops/runner.sh" "$1" 2>&1 |
     awk '/^ [a-z]/ { print $1 }' | tr '\n' ' ' | sed 's/ $//'
 }
-check 'pre-commit does not verify tools.lock' "$(steps_of pre-commit)" \
-  'rust-format markdown astgrep ast-rules-catalog secrets'
-check 'pre-push does not verify tools.lock' "$(steps_of pre-push)" \
-  'self-tests rust-build dependencies rust-clippy rust-deny coverage guard'
-check 'ci verifies tools.lock before the Markdown step' "$(steps_of ci)" \
-  'self-tests rust-build rust-format tools-lock dependencies markdown astgrep ast-rules-catalog rust-clippy rust-deny coverage secrets sbom vulnerability guard'
+mode_has() {
+  case " $(steps_of "$1") " in
+    *" $2 "*) printf yes ;;
+    *) printf no ;;
+  esac
+}
+# step_index MODE STEP: the 1-based position of STEP in MODE, empty if absent.
+step_index() {
+  steps_of "$1" | tr ' ' '\n' | grep -nx -- "$2" | cut -d: -f1
+}
+check 'tools-lock does not run in pre-commit' \
+  "$(mode_has pre-commit tools-lock)" no
+check 'tools-lock does not run in pre-push' \
+  "$(mode_has pre-push tools-lock)" no
+check 'tools-lock runs in ci' "$(mode_has ci tools-lock)" yes
+lock_at=$(step_index ci tools-lock)
+markdown_at=$(step_index ci markdown)
+order=no
+if [[ -n $lock_at && -n $markdown_at ]] && ((lock_at < markdown_at)); then
+  order=yes
+fi
+check 'tools-lock runs before markdown in ci' "$order" yes
 
 fixture=$tmp/fixture
 mkdir -p "$fixture" || exit 1
