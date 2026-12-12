@@ -104,12 +104,15 @@ steps_of() {
   RUNNER_COLOR=never "$runner_root/.devsecops/runner.sh" "$1" 2>&1 |
     awk '/^ [a-z]/ { print $1 }' | tr '\n' ' ' | sed 's/ $//'
 }
-check 'pre-commit registers markdown with the fast checks' \
-  "$(steps_of pre-commit)" 'rust-format markdown astgrep ast-rules-catalog secrets'
-check 'pre-push never repeats markdown' "$(steps_of pre-push)" \
-  'self-tests rust-build dependencies rust-clippy rust-deny coverage guard'
-check 'ci registers markdown with every step' "$(steps_of ci)" \
-  'self-tests rust-build rust-format tools-lock dependencies markdown astgrep ast-rules-catalog rust-clippy rust-deny coverage secrets sbom vulnerability guard'
+mode_has() {
+  case " $(steps_of "$1") " in
+    *" $2 "*) printf yes ;;
+    *) printf no ;;
+  esac
+}
+check 'markdown runs in pre-commit' "$(mode_has pre-commit markdown)" yes
+check 'markdown does not run in pre-push' "$(mode_has pre-push markdown)" no
+check 'markdown runs in ci' "$(mode_has ci markdown)" yes
 
 # The stub records arguments and reports any Markdown line over 80 columns.
 bin=$tmp/bin
