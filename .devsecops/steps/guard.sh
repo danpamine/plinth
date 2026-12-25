@@ -87,6 +87,8 @@ protected=(
   allowed_signers
   rust-toolchain.toml
   deny.toml
+  LICENSE
+  OUTPUT-LICENSE.md
 )
 
 bad=0

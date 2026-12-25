@@ -13,6 +13,8 @@
     { "action": "edit", "resource": "allowed_signers", "effect": "ask" },
     { "action": "edit", "resource": "rust-toolchain.toml", "effect": "ask" },
     { "action": "edit", "resource": "deny.toml", "effect": "ask" },
+    { "action": "edit", "resource": "LICENSE", "effect": "ask" },
+    { "action": "edit", "resource": "OUTPUT-LICENSE.md", "effect": "ask" },
     { "action": "shell", "resource": "git commit *--no-verify*", "effect": "deny" },
     { "action": "shell", "resource": "git commit -n *", "effect": "deny" },
     { "action": "shell", "resource": "git commit * -n *", "effect": "deny" },
