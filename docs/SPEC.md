@@ -1,17 +1,17 @@
 # plinth — Spec
 
 > Source of truth. When the code diverges, change this file first.
-> Status: v1 (frozen) · Date: 2026-11-29 · Owner: danpamine
+> Status: v1 (amended, proposal) · Date: 2026-12-25 · Owner: danpamine
 > Protected file: changes only in a commit signed by the owner.
 
 ## 1. Why this project exists
 
 - **Claim it proves:** I architect and govern agent-written, production-grade
-  monorepos. Pipeline, architecture rules, protected files and reviews are
-  enforced by machine, not by good intentions.
-- **Resonance with day-to-day:** JVM and Angular daily work; the DevSecOps
-  pipelines already used in `habita-engine` (Java) and `exordium-server`
-  (Rust).
+  monorepos. Pipeline, protected files and reviews are enforced by machine,
+  not by good intentions.
+- **Resonance with day-to-day:** JVM and front-end daily work, and the
+  DevSecOps pipelines that the owner already runs on production-grade
+  projects.
 - **Type of proof:** differentiator.
 - **60-second conclusion for a reader:** this person turned their own
   engineering standards into a tool that creates governed projects and keeps
@@ -20,24 +20,31 @@
 ## 2. Problem and scope
 
 **Problem.** Template repositories go stale and cannot update a project after
-it is created (the owner's own `template-monorepo-typescript` is the example).
-The same configuration also drifted across three projects.
+it is created. The same configuration also drifts when it is copied by hand
+from one project to the next.
 
 **What it does.**
 
-- Creates a monorepo (`apps/`, `contracts/`, `docs/`, `infra/`, `specs/`,
-  pipeline at the root) from composable **packs**: a core pack, one back-end
-  stack, optionally Angular, and the locales.
+- Creates a monorepo (`apps/`, `docs/`, `infra/`, `specs/`, pipeline at the
+  root) from composable **packs**: a core pack, optionally one back-end
+  language pack and one front-end language pack.
 - Records what it generated in a lock file, reports drift, and proposes
   updates.
-- Takes every framework and tool version from a **versions manifest** that is
+- Takes every language and tool version from a **versions manifest** that is
   tested in CI before a bump is accepted.
-- Generated projects work with both Claude Code and OpenCode.
-- Runs on Linux and macOS. Windows users run it inside WSL (Windows Subsystem
-  for Linux).
+- Generated projects work with Claude Code, OpenCode and the Antigravity CLI.
+- Runs on Linux. Windows users run it inside WSL (Windows Subsystem for
+  Linux).
 
-**Never in scope.** A GUI (graphical interface) and native Windows support.
-plinth is and stays a command-line tool for Unix systems.
+**What it does not decide.** plinth has an opinion on how the work is verified:
+the pipeline, the agent roles, the specs, the commits and the protected files.
+It has no opinion on what is built. The architecture, the framework and the
+datastore of a generated project belong to the specs of that project. Packs for
+frameworks, datastores and architectures may come later as opt-in packs; none
+is ever selected by default.
+
+**Never in scope.** A GUI (graphical interface), native Windows support and
+macOS support. plinth is and stays a command-line tool for Linux.
 
 **Out of scope for v1.** Authentication, rate-limit and finance packs;
 microservices and multi-repo layouts; deploy and hosting; creating the GitHub
@@ -50,28 +57,33 @@ check.
 
 ### R-001 — Create a monorepo
 
-- **Requirement:** `plinth new <name> --api <stack> [--web angular]
-[--locales en,pt-BR,es] [--signer-key <public-key-file>]` creates a monorepo
-  in `./<name>`.
+- **Requirement:** `plinth new <name> [--api <pack>] [--web <pack>]
+  [--signer-key <public-key-file>] [--owner <login>]` creates a monorepo in
+  `./<name>`. `--api` and `--web` select a pack of that kind by name. plinth
+  names no framework in any option.
 - **Acceptance:** Given an empty or missing target, when the command runs,
-  then `apps/api`, `contracts/`, `docs/`, `infra/`, `specs/` and the pipeline
-  files exist and the exit code is 0.
+  then `docs/`, `infra/`, `specs/` and the pipeline files exist and the exit
+  code is 0. Given `--api <name>`, then the pack of that name is applied under
+  `apps/api`; given `--web <name>`, under `apps/web`. Given a name that is
+  not a pack, then the command fails and lists the packs that exist.
 
 ### R-002 — Packs are data
 
 - **Requirement:** A pack is a directory with a `pack.toml` and a `files/`
-  tree. Stacks are data, not code. Packs are embedded in the binary; a
-  `--packs-dir` option overrides them for development.
+  tree. Stacks are data, not code. The `kind` of a pack is a name: `core`,
+  `api` and `web` exist today, and a pack of another kind is valid. Packs are
+  embedded in the binary; a `--packs-dir` option overrides them for
+  development.
 - **Acceptance:** Given a directory that contains one subdirectory per
   pack, each with a valid `pack.toml`, including the core pack and the
-  selected API stack, when it is passed with `--packs-dir`, then
-  `plinth new` can use it without changing Rust code.
+  selected stack, when it is passed with `--packs-dir`, then `plinth new`
+  can use it without changing plinth's code.
 
 ### R-003 — Placeholders
 
-- **Requirement:** Placeholders (project name, root package, locales,
-  signer) are `<% ... %>` markers in file contents and `@@name@@`
-  markers in file names, rendered into the generated tree.
+- **Requirement:** Placeholders (project name, root package, signer) are
+  `<% ... %>` markers in file contents and `@@name@@` markers in file names,
+  rendered into the generated tree.
 - **Acceptance:** Given `plinth new demo` with the core pack, a literal
   search for `<%` finds nothing in any generated file, and a literal
   search for `@@` finds nothing in any generated file name. The core
@@ -108,11 +120,11 @@ check.
 
 ### R-008 — Versions manifest
 
-- **Requirement:** `versions.toml` is the only source of framework and tool
-  versions. Downloadable tools carry one sha256 per supported platform (Linux
-  and macOS, each with its CPU architecture).
+- **Requirement:** `versions.toml` is the only source of language and tool
+  versions. Downloadable tools carry one sha256 per supported platform: Linux
+  on x86_64.
 - **Acceptance:** Given the manifest, then no version literal exists elsewhere
-  in the packs, and every downloadable tool has a sha256 for each platform.
+  in the packs, and every downloadable tool has a sha256 for Linux x86_64.
 
 ### R-009 — Manifest bump gate
 
@@ -138,8 +150,8 @@ check.
 - **Acceptance:** Given a generated project, then `make verify` does not exist
   and the runner rejects a `verify` mode. Given the three modes, then no step
   of `pre-commit` is registered in `pre-push`, and `ci` registers every step.
-  Given only a Markdown file staged, then the Rust format step is skipped in
-  `pre-commit` and runs in `ci`.
+  Given only a Markdown file staged, then the format step of a stack is
+  skipped in `pre-commit` and runs in `ci`.
 
 ### R-011 — Commit message hook
 
@@ -169,35 +181,32 @@ check.
   the owner. plinth never reads private keys or passphrases.
 - **Acceptance:** Given `--signer-key`, then only the public key is read.
 
-### R-014 — Claude Code and OpenCode
+### R-014 — Claude Code, OpenCode and the Antigravity CLI
 
-- **Requirement:** Both tools are supported. `AGENTS.md` is the source,
-  `CLAUDE.md` imports it, roles live in `.claude/agents` and
-  `.opencode/agents`, and permission rules exist for both.
+- **Requirement:** The three tools are supported. `AGENTS.md` is the source,
+  `CLAUDE.md` imports it, and roles live in `.claude/agents`,
+  `.opencode/agents` and `.agents/agents`. Permission rules exist for Claude
+  Code and OpenCode. The Antigravity CLI reads its permission rules only from
+  the user's global settings, so a runbook lists them instead. The Antigravity
+  CLI cuts a rules file at 24,000 bytes, so `AGENTS.md` stays under it.
 - **Acceptance:** Given the generated project, then a parity test fails if a
-  role exists for one tool only or differs.
+  role exists for one tool only or differs, or if `AGENTS.md` has more than
+  24,000 bytes.
 
 ### R-015 — Agent instructions
 
 - **Requirement:** The generated `AGENTS.md` carries the git flow, the
   engineering rules (the ER-001 to ER-011 of plinth's own `AGENTS.md`, adapted
-  to the project) and the protected-file list. The agent roles are
-  `spec-architect`, `architecture-auditor`, `tdd-test-engineer` and one
-  implementer per stack.
+  to the project) and the protected-file list. ER-010 is conditional there:
+  when the specs of the project choose an architecture, tests enforce it.
+  The agent roles are `spec-architect`, `architecture-auditor`,
+  `tdd-test-engineer` and one implementer per stack. The instructions impose
+  no architecture, framework or datastore.
 - **Acceptance:** Given the generated `AGENTS.md`, then it contains the flow,
-  the engineering rules and every protected path.
+  the engineering rules and every protected path, and no rule that names an
+  architecture, a framework or a datastore.
 
-### R-016 — Contract first
-
-- **Requirement:** `contracts/openapi.yaml` and an error catalog
-  (`contracts/errors.yaml`) with messages in the selected locales. Contracts
-  of a feature live in `specs/NNN-name/contracts/`, one folder per feature
-  (R-028).
-- **Acceptance:** Given `--locales en,pt-BR,es`, then every error code has all
-  three messages and a parity test enforces it. Given a feature folder, then
-  its contracts are under `specs/NNN-name/contracts/`.
-
-### R-017 — Terminal status
+### R-016 — Terminal status
 
 - **Requirement:** Labels are in English: `[ OK ]`, `[FAIL]`, `[SKIP]` and
   `[BLOCKED]`. Colors follow the toolkit: green, red, yellow and purple, with
@@ -205,42 +214,42 @@ check.
 - **Acceptance:** Given a pipeline run, then each step prints exactly one of
   the four labels.
 
-### R-018 — Deterministic output
+### R-017 — Deterministic output
 
-- **Requirement:** The same inputs and manifest produce byte-identical output
-  on every supported platform.
+- **Requirement:** The same inputs and manifest produce byte-identical output.
 - **Acceptance:** Given two runs, then a recursive diff is empty.
 
-### R-019 — Safe writes
+### R-018 — Safe writes
 
 - **Requirement:** Generation never overwrites a non-empty directory and
   leaves no partial output on failure.
 - **Acceptance:** Given a non-empty target, then the command fails before
   writing anything.
 
-### R-020 — Golden test
+### R-019 — Golden test
 
 - **Requirement:** CI generates each supported stack into a temporary
   directory and runs the generated pipeline in all three modes.
 - **Acceptance:** Given a pack change that breaks the generated project, then
   CI fails.
 
-### R-021 — English content
+### R-020 — English content
 
-- **Requirement:** All repository content is English. Accented text (pt-BR
-  and es) lives only in the error catalog and locale bundles.
+- **Requirement:** All repository content is English. An opt-in pack that
+  ships locale bundles may hold accented text (pt-BR and es) only in those
+  bundles.
 - **Acceptance:** Given a scan for letters with diacritics, then there are no
-  hits outside those files.
+  hits outside locale bundles.
 
-### R-022 — Platforms
+### R-021 — Platforms
 
 - **Requirement:** The plinth binary and the generated pipeline run on Linux
-  and macOS. Native Windows is not supported; the README tells Windows users
-  to use WSL.
-- **Acceptance:** Given the CI matrix, then the binary builds and its tests
-  pass on a Linux job and on a macOS job.
+  (x86_64). Native Windows and macOS are not supported; the README tells
+  Windows users to use WSL.
+- **Acceptance:** Given the CI, then the binary builds and its tests pass on
+  a Linux job.
 
-### R-023 — Markdown lint
+### R-022 — Markdown lint
 
 - **Requirement:** A `markdown` pipeline step lints all Markdown with the
   default markdownlint rules (80 columns), without suppression comments or
@@ -248,59 +257,50 @@ check.
 - **Acceptance:** Given a Markdown line over 80 columns, then the step fails
   in `pre-commit` and `ci`.
 
-### R-024 — Coverage of plinth itself
+### R-023 — Coverage of plinth itself
 
 - **Requirement:** plinth itself requires 100% line coverage, with no
-  exclusion annotations (the same rule as `exordium-server`).
+  exclusion annotations.
 - **Acceptance:** Given a test removed from plinth, then the coverage step
   fails.
 
-### R-025 — Health check slice
+### R-024 — No tests is a failure
 
-- **Requirement:** The Java pack generates a health check as a real vertical
-  slice (a thin feature that crosses every layer): `GET /health` declared in
-  `contracts/openapi.yaml`, a use case, a port for dependency probes and the
-  endpoint, with no datastore adapter. plinth does not choose the datastore of
-  a generated project: a project that adds one registers its probe in the
-  change that carries the ADR choosing it. The slice reports liveness and
-  readiness. It is permanent; it is not an example to delete. Its spec and
-  contract live in the feature folder `specs/001-health/` (R-028).
-- **Acceptance:** Given a fresh Java project, then its pipeline passes in all
-  three modes with tests for the use case and the endpoint that use fake
-  probes, and `GET /health` answers 200 when no registered probe fails
-  (including no probe) and 503 when one fails.
+- **Requirement:** In every generated pipeline, a test step that finds the
+  sources of its stack and no tests fails. While no source of that stack
+  exists, the step prints `[SKIP]` with the reason. The coverage gate is never
+  bypassed.
+- **Acceptance:** Given a generated project with sources and all its test
+  files deleted, then the test step fails. Given a project with no source of
+  the stack, then the step prints `[SKIP]` and the pipeline passes. Given a
+  source added, then the coverage gate runs.
 
-### R-026 — No tests is a failure
-
-- **Requirement:** In every generated pipeline, a test step that finds no
-  tests fails. It is never skipped, and the coverage gate is never bypassed.
-- **Acceptance:** Given a generated project with all its test files deleted,
-  then the test step fails.
-
-### R-027 — Coverage gate of generated projects
+### R-025 — Coverage gate of generated projects
 
 - **Requirement:** In every generated pipeline, the coverage step requires at
-  least 80% line coverage (statement coverage for Go) for the whole project
-  and for each package, in every stack, with no exclusions. The threshold
-  comes from the versions manifest or the pack configuration, never from a
-  literal in a step. This does not change R-024: plinth itself stays at 100%.
+  least the configured line coverage (statement coverage for Go) for the whole
+  project and for each package, in every stack, with no exclusions. The
+  threshold is 80% by default and comes from the pack configuration, never
+  from a literal in a step. This does not change R-023: plinth itself stays at
+  100%.
 - **Acceptance:** Given a generated project with one package under 80%, then
   the coverage step fails. Given a coverage exclusion in the configuration,
   then the pipeline fails.
 
-### R-028 — Feature specs
+### R-026 — Feature specs
 
 - **Requirement:** A generated project keeps one folder per feature:
-  `specs/NNN-name/{spec.md,tasks.md,contracts/}`. `specs/` also holds a
-  `_template` folder to copy and an index (`specs/README.md`) that lists every
-  feature. A `specs-structure` step checks all of this. The first feature is
-  `specs/001-health/` (R-025).
-- **Acceptance:** Given a generated project, then `specs/_template`, the index
-  and `specs/001-health/` exist and the pipeline passes. Given a feature
-  folder without `tasks.md`, or missing from the index, then the
-  `specs-structure` step fails.
+  `specs/NNN-name/{spec.md,tasks.md,contracts/}`. The `contracts/` folder holds
+  at least one file; plinth prescribes no contract format, and the project's
+  specs choose it. `specs/` also holds a `_template` folder to copy and an
+  index (`specs/README.md`) that lists every feature. A `specs-structure` step
+  checks all of this. plinth generates no feature.
+- **Acceptance:** Given a generated project, then `specs/_template` and the
+  index exist, no feature folder exists, and the pipeline passes. Given a
+  feature folder without `tasks.md`, without a `contracts/` folder that holds
+  a file, or missing from the index, then the `specs-structure` step fails.
 
-### R-029 — Dependency registry
+### R-027 — Dependency registry
 
 - **Requirement:** `docs/DEPENDENCIES.md` lists every direct dependency and
   tool of a generated project with the reason it is needed (what it solves,
@@ -311,7 +311,7 @@ check.
 - **Acceptance:** Given a dependency added to a manifest and not to the
   registry, then the `dependencies` step fails.
 
-### R-030 — Pinned supply chain
+### R-028 — Pinned supply chain
 
 - **Requirement:** Every downloaded tool is pinned in `tools.lock` with two
   sha256 values per tool and platform: one for the downloaded archive and one
@@ -322,110 +322,180 @@ check.
   pinned by a tag or branch, or a workflow without `permissions`, then the
   pipeline fails.
 
-### R-031 — Go pack
+### R-029 — Go pack
 
-- **Requirement:** `--api go` generates a Go back end as a pack (R-002):
-  a hexagonal modular monolith with the same layers, health check slice
-  (R-025), contract-first rules (R-016), coverage gate (R-027) and gates as
-  the Java pack, using Go tooling. All Go tool and module versions come from
-  the versions manifest (R-008).
+- **Requirement:** `--api go` generates a Go back end as a pack (R-002): one
+  module with one `main` and one small function with its test, the coverage
+  gate (R-025) and the gates of the other stacks, using Go tooling. The pack
+  generates no layers, no health check and no HTTP layer: the specs of the
+  project decide them. All Go tool and module versions come from the versions
+  manifest (R-008).
 - **Acceptance:** Given `plinth new demo --api go`, then the generated
-  pipeline passes in all three modes with tests for the use case and the
-  endpoint that use fake probes, and `GET /health` answers 200 when no
-  registered probe fails (including no probe) and 503 when one fails.
+  pipeline passes in all three modes with the test of the skeleton, and the
+  pack holds no file that names a layer, a framework or a datastore.
+
+### R-030 — TypeScript pack
+
+- **Requirement:** `--web typescript` generates a TypeScript front end under
+  `apps/web` as a pack (R-002): it builds, type-checks, lints and tests with
+  the tools that ADR-013 chooses, with the coverage gate (R-025) and the gates
+  of the other stacks. The pack has no framework, no router and no UI library,
+  so it works under any front-end framework. All versions come from the
+  versions manifest (R-008).
+- **Acceptance:** Given `plinth new demo --web typescript`, then the generated
+  pipeline passes in all three modes with the test of the skeleton, and the
+  dependency list of the project names no framework.
+
+### R-031 — Kotlin pack
+
+- **Requirement:** `--api kotlin` generates a Kotlin back end as a pack
+  (R-002), with Gradle for the build, the tools that ADR-014 chooses, the
+  coverage gate (R-025) and the gates of the other stacks. The pack generates
+  no layers, no health check and no framework. All versions come from the
+  versions manifest (R-008).
+- **Acceptance:** Given `plinth new demo --api kotlin`, then the generated
+  pipeline passes in all three modes with the test of the skeleton.
+
+### R-032 — Community files and repository settings
+
+- **Requirement:** The plinth repository has `CONTRIBUTING.md`,
+  `SECURITY.md`, issue forms, a pull request template, `docs/LABELS.md` and
+  `docs/PROJECT-BOARD.md`. A runbook, `docs/runbooks/repository-settings.md`,
+  lists the settings that protect `main` and the repository, with a command
+  that checks each one. A code of conduct is not part of this requirement. The
+  files that `plinth new` generates for a project are listed in the section
+  on the core pack.
+- **Acceptance:** Given the repository, then each file above exists, the
+  protected ones are on the guard list, and every command of the runbook
+  returns the value that the runbook expects.
 
 ## 4. Architecture and design evidence
 
-- **Style (approved by the owner; recorded in ADR-001):** hexagonal inside
-  a Cargo workspace.
-  - `plinth-domain` (`crates/domain`): packs, manifest, lock, file classes,
-    plan. Pure; no I/O.
-  - `plinth-app` (`crates/app`): use cases (`new`, `update-check`) and the
-    ports they need (pack source, file system).
-  - `plinth-cli` (`crates/cli`): command-line adapter, file-system adapter,
-    embedded packs.
-- **Allowed dependencies:** `cli → app → domain`. The table lives in
-  `config/architecture/dependencies.toml` (protected) and is enforced by a
-  test.
+This section describes plinth itself. It does not describe the projects that
+plinth generates: those have no architecture imposed by plinth.
+
+- **Style (approved by the owner; recorded in ADR-001 and kept by ADR-010):**
+  hexagonal inside one Go module.
+  - `internal/domain`: packs, manifest, lock, file classes, plan. Pure; no
+    I/O.
+  - `internal/app`: use cases (`new`, `update-check`) and the ports they need
+    (pack source, file system).
+  - `internal/adapters`: command-line adapter, file-system adapter, embedded
+    packs.
+  - `internal/testkit`: helpers for tests.
+  - `cmd/plinth`: the only `main`; it calls the adapter and holds no logic.
+- **Allowed dependencies:** `cmd` and `adapters` point to `app`, and `app`
+  points to `domain`. The table lives in `config/architecture/dependencies.toml`
+  (protected) and is enforced by a test.
 - **Domain model:** `Pack`, `FileClass`, `Manifest`, `Lock`, `Plan` (a list of
   file operations). Invariants: building a `Plan` has no side effects; writes
   happen only through the file-system port; output is rendered into a
   temporary directory and moved into place at the end.
 - **Data model (sketch).**
-  - `pack.toml`: `id`, `kind` (`core | api | web`), `requires`,
-    `placeholders`, per-file class, optional post-generation notes.
-  - `versions.toml`: tool and framework versions, sha256 per platform for
+  - `pack.toml`: `id`, `kind` (a name; `core`, `api` and `web` today),
+    `requires`, `placeholders`, per-file class, optional post-generation
+    notes.
+  - `versions.toml`: tool and language versions, sha256 per platform for
     downloadable tools, manifest version.
   - `.plinth/lock.toml`: tool version, pack ids and versions, manifest
     version, `[[file]]` entries with `path`, `class`, `sha256`.
-- **Generated project, core pack.** `AGENTS.md` and `CLAUDE.md`; `.claude/` and
-  `.opencode/` with a parity test; `.devsecops/` (DAG executor in shell, steps,
-  `tools.lock` with sha256, self-tests); `hooks/` (`pre-commit`, `pre-push`,
-  `post-commit`, `commit-msg`); `config/` (ast-grep rules with their tests,
-  architecture rules); `.github/` (CI, dependency updates); `contracts/`;
-  `docs/` (adr, reviews); `specs/` (one folder per feature,
+- **Generated project, core pack.** `AGENTS.md` and `CLAUDE.md`; `.claude/`,
+  `.opencode/` and `.agents/` with a parity test; `.devsecops/` (DAG executor
+  in shell, steps, `tools.lock` with sha256, self-tests); `hooks/`
+  (`pre-commit`, `pre-push`, `post-commit`, `commit-msg`); `config/` (ast-grep
+  rules with their tests); `.github/` (CI, pull request template, dependency
+  updates); `docs/` (adr, reviews); `specs/` (one folder per feature,
   `NNN-name/{spec.md,tasks.md,contracts/}`, a `_template` and an index,
-  R-028); `infra/`.
-- **Generated project, Java pack (first).** Spring Boot, Maven, hexagonal
-  modular monolith (`shared` kernel plus bounded contexts, with a `health`
-  module). Gates: secret scan, ast-grep, formatter, Checkstyle, PMD, SpotBugs
-  with FindSecBugs, SBOM, Trivy, OSV, OpenAPI lint, Markdown lint, tests with
-  a coverage gate, and ArchUnit and Modulith boundary tests.
-- **Rules enforced by tooling on plinth itself.** `clippy` with warnings
-  denied, `cargo-deny`, zero lint suppression, a pinned toolchain, 100% line
-  coverage, and the generic subset of the ast-grep rules from
-  `exordium-server` (no commented-out code, TODO needs an issue, no ignored
-  tests, no trivial assertions, injected clock, no secrets in logs, no ignored
-  results or real-time sleeps in tests, no thread RNG or thread-local state in
-  the layers), plus plinth's own purity rules for the domain and application
-  crates (no hash collections, no `anyhow`, no filesystem and no process
-  access). Rules that only fit async code, `axum`, `sqlx`, SQL, `bevy` or the
-  game domain are not ported.
-- **Review plan:** the architecture-auditor role runs at the end of each
-  milestone; its report and the owner's verdict go to `docs/reviews/`.
+  R-026); `infra/`; a generic `.gitignore`.
+- **Generated project, Java pack (first).** Maven and a minimal skeleton with
+  no framework and no layers. Gates: secret scan, ast-grep, formatter,
+  Checkstyle, PMD, SpotBugs with FindSecBugs, SBOM, Trivy, OSV, Markdown lint,
+  and tests with a coverage gate.
+- **Generated project, TypeScript pack (second).** A framework-less skeleton
+  under `apps/web`. Tools are chosen in ADR-013; gates follow R-030.
+- **Generated project, Go pack (third).** One module with one `main`. Tools
+  are chosen in ADR-007; gates follow R-029.
+- **Generated project, Kotlin pack (fourth).** Gradle. Tools are chosen in
+  ADR-014; gates follow R-031.
+- **Rules enforced by tooling on plinth itself.** `golangci-lint` with a
+  strict configuration, `go vet`, `govulncheck`, zero lint suppression, a
+  pinned Go toolchain, 100% line coverage, no comments in the Go code except a
+  `//go:` directive, an `Example` output block or a one-line `// why:`, and
+  the generic ast-grep rules for Go (no ignored errors, no commented-out code,
+  TODO needs an issue, no ignored tests, no trivial assertions, no secrets in
+  logs, no ignored results or real-time sleeps in tests), plus plinth's own
+  purity rules for `domain` and `app` (no filesystem, process, network,
+  environment, system clock, global randomness or map iteration). Rules that
+  only make sense for one product are not part of plinth.
+- **Review plan:** every milestone is a version and has a review issue. The
+  architecture-auditor role runs before the release; its report and the
+  owner's verdict go to `docs/reviews/`. A finding that is not fixed in the
+  review's own pull request becomes its own issue: a high-priority one goes to
+  a patch release, any other one to the next release.
 
 ## 5. Technical plan
 
-- **Language:** Rust, toolchain pinned in `rust-toolchain.toml` (protected).
-  Library choices (CLI parser, template engine, file embedding, Markdown
-  linter) are decided in ADRs after checking current maintenance. Versions
-  come from Cargo at implementation time, never from this document.
+- **Language:** Go, with the toolchain version taken from the versions
+  manifest and `go.mod`. Library choices are decided in ADRs after checking
+  current maintenance: the template engine and the embedding of packs
+  (ADR-011), the CLI parser (ADR-012) and the Markdown linter (ADR-005).
+  Versions come from the release pages at implementation time, never from
+  this document.
 - **Testing:** unit tests on the domain; snapshot tests of rendered output;
-  the end-to-end golden test of R-020 on Linux (the generated Java project's
-  integration tests need Docker, which macOS CI runners may lack; checked in
-  M2).
-- **CI matrix:** build and test of the binary on Linux and macOS.
-- **Run (once M1 exists):** `cargo run -- new demo --api java`.
+  the end-to-end golden test of R-019 on Linux (the generated Java project's
+  integration tests need Docker).
+- **CI:** build and test of the binary on Linux.
+- **Run (once v0.1.0 exists):** `go run ./cmd/plinth new demo --api java`.
 
 ## 6. Milestones
 
-- **M0 Governance.** `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.opencode/`,
-  pipeline derived from `exordium-server` minus game-specific rules, hooks
-  including `commit-msg`, `guard`, `allowed_signers`, CI, toolchain and deny
-  files. Protected files: committed by the owner, signed.
-- **M1 Walking skeleton.** `plinth new` creates a core-only monorepo, writes
-  the lock, golden test for the core.
-- **M2 Java pack.** The generated Java project, health check included, passes
-  its pipeline in all three modes.
-- **M3 Go pack.** The generated Go project, health check included, passes its
-  pipeline in all three modes.
-- **M4 Drift and versions.** `update --check`; the versions manifest with a
-  sha256 per platform and its CI-gated refresh.
-- **M5 Angular.** Angular pack, API client generated from the contract, locale
-  parity.
-- **M6 More stacks.** Kotlin (Gradle) and Nest.js, one at a time, only when a
-  showcase needs it.
-- **M7 Update.** `plinth update` writing patches and proposals.
+A milestone is a version: its title is the tag, and its release is a signed tag
+of the owner. Every milestone has a review issue and a release issue. A
+finding that slips from a review becomes a patch release (high priority) or
+moves to the next release.
+
+- **v0.0.1 Governance.** `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.opencode/`,
+  the generic pipeline, hooks including `commit-msg`, `guard`,
+  `allowed_signers`, CI, toolchain and deny files. Protected files:
+  committed by the owner, signed. Pre-release, notes only.
+- **v0.0.2 Governance hardening.** The gaps that the first review found.
+  Pre-release, notes only.
+- **v0.0.3 Community and repository hardening.** `CONTRIBUTING.md`,
+  `SECURITY.md`, issue forms, pull request template, labels and board
+  documents, license, repository settings runbook. Pre-release, notes only.
+- **v0.0.4 Go migration.** plinth is written in Go: ADR-010, this spec, the Go
+  module, the Go pipeline steps, `tools.lock` for Linux x86_64, AST rules, the
+  Antigravity folder, CI, and the removal of Rust. Pre-release, notes only.
+- **v0.1.0 Walking skeleton.** `plinth new` creates a core-only monorepo,
+  writes the lock, golden test for the core, the release workflow and the
+  first binary.
+- **v0.2.0 Java pack.** The generated Java project passes its pipeline in all
+  three modes.
+- **v0.3.0 TypeScript pack.** The generated TypeScript front end, with no
+  framework, passes its pipeline in all three modes.
+- **v0.4.0 Go pack.** The generated Go project passes its pipeline in all
+  three modes.
+- **v0.5.0 Drift and versions.** `update --check`; the versions manifest with a
+  sha256 per tool for Linux x86_64 and its CI-gated refresh.
+- **v0.6.0 Kotlin pack.** Kotlin (Gradle), one pack like the others.
+- **v0.7.0 Update.** `plinth update` writing patches and proposals.
+- **Backlog.** No release. Optional packs for frameworks (Angular, Nest.js,
+  Spring Boot, Quarkus, Gin, Fiber), datastores (PostgreSQL, SQLite),
+  architectures, OpenAPI contracts and locales, and the way they are selected.
 
 ## 7. Open questions (they do not block v1)
 
 - `[NEEDS CLARIFICATION]` Q6: how the manifest refresh runs: a Renovate custom
   manager, or a maintenance subcommand plus a scheduled workflow. Decided in
-  M4.
-- `[NEEDS CLARIFICATION]` Q7: library choices: template engine (ADR-002), CLI
-  parser (ADR-003), pack embedding (ADR-004) and the Markdown linter for the
-  pipeline (ADR-005; the Node-based markdownlint-cli2 or a native binary).
-  Decided when each is first needed.
+  v0.5.0.
+- `[NEEDS CLARIFICATION]` Q7: library choices: template engine and pack
+  embedding (ADR-011) and CLI parser (ADR-012). The Markdown linter is decided
+  in ADR-005. Decided when each is first needed.
+- `[NEEDS CLARIFICATION]` Q8: how optional packs for frameworks and datastores
+  are selected, for example with a generic `--with <pack>` flag. Decided in the
+  Backlog spike.
+- `[NEEDS CLARIFICATION]` Q9: the name of the proposals folder of R-007.
+  Decided in v0.7.0.
 
 ## 8. Change log
 
@@ -448,7 +518,7 @@ check.
   skipped when no staged file is of that kind, in every pack; the secret scan
   reads only the staged content.
 - 2026-11-29: section 4 lists the full ast-grep rule set: the generic rules
-  ported from `exordium-server` and four purity rules of plinth's own.
+  and four purity rules of plinth's own.
 - 2026-11-29: the plinth crates live in `crates/<layer>` and keep the
   `plinth-` package names. Generated projects keep `docs/` for ADRs and
   reviews and get `specs/NNN-name/spec.md` for one spec per feature; plinth's
@@ -479,3 +549,28 @@ check.
 - 2026-12-05: R-025 and R-031 drop the database from the health slice: no
   datastore adapter, fake probes in tests, 200 when no probe fails and 503
   when one fails. A project registers a datastore probe with its own ADR.
+- 2026-12-25: proposal, pending the owner's signed commit. plinth moves from
+  Rust to Go (ADR-010) and stops deciding the architecture, framework and
+  datastore of generated projects. Linux x86_64 is the only platform; macOS is
+  dropped. The Antigravity CLI is the third agent tool (R-014). Locales leave
+  the placeholders and the core pack (R-003, R-020). `--owner` joins R-001,
+  and the root `contracts/` folder leaves R-001 and the core pack, because
+  contracts live in the feature folders. Angular and Nest.js leave the scope
+  and become opt-in packs in the Backlog; TypeScript (R-030) and Kotlin
+  (R-031) join as packs, and R-032 covers the community files and the
+  repository settings. Milestones M0 to M7 became versions v0.0.1 to v0.7.0.
+  Two requirements are deleted, the contract-first rule R-016 (its folder
+  rule moved into R-026) and the health check slice R-025, and the rest are
+  renumbered. Old id to new id:
+  - R-001 to R-015 keep their ids; R-001, R-002, R-003, R-008, R-014 and
+    R-015 are amended, and R-010 only changes an example.
+  - R-016 is deleted. R-017 is now R-016, R-018 is R-017, R-019 is R-018,
+    R-020 is R-019, R-021 is R-020, R-022 is R-021, R-023 is R-022 and R-024
+    is R-023.
+  - R-025 is deleted. R-026 is now R-024 (amended: `[SKIP]` while the stack
+    has no source), R-027 is R-025 (the threshold is configurable), R-028 is
+    R-026, R-029 is R-027, R-030 is R-028 and R-031 is R-029 (amended: no
+    layers and no health check).
+  - New: R-030 (TypeScript pack), R-031 (Kotlin pack) and R-032 (community
+    files and repository settings).
+  Closed issues and merged pull requests keep the old ids.
