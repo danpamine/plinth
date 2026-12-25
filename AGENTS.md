@@ -109,6 +109,8 @@ Protected paths:
 - `allowed_signers`
 - `rust-toolchain.toml`
 - `deny.toml`
+- `LICENSE`
+- `OUTPUT-LICENSE.md`
 
 The `guard` pipeline step enforces this list.
 
