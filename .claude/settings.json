@@ -43,7 +43,9 @@
       "Edit(./rust-toolchain.toml)",
       "Edit(./deny.toml)",
       "Edit(./LICENSE)",
-      "Edit(./OUTPUT-LICENSE.md)"
+      "Edit(./OUTPUT-LICENSE.md)",
+      "Edit(./CONTRIBUTING.md)",
+      "Edit(./SECURITY.md)"
     ]
   }
 }
