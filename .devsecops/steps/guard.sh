@@ -89,6 +89,8 @@ protected=(
   deny.toml
   LICENSE
   OUTPUT-LICENSE.md
+  CONTRIBUTING.md
+  SECURITY.md
 )
 
 bad=0
