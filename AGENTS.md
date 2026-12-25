@@ -111,6 +111,8 @@ Protected paths:
 - `deny.toml`
 - `LICENSE`
 - `OUTPUT-LICENSE.md`
+- `CONTRIBUTING.md`
+- `SECURITY.md`
 
 The `guard` pipeline step enforces this list.
 
