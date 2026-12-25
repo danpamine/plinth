@@ -464,6 +464,24 @@ new_copy
 add_after .github/CODEOWNERS 'deny.toml' '/extra.txt @danpamine'
 expect_pass "CODEOWNERS lists more"
 
+for path in CONTRIBUTING.md SECURITY.md; do
+  new_copy
+  drop .github/CODEOWNERS "$path"
+  expect_fail "CODEOWNERS lacks a community file" CODEOWNERS "$path"
+
+  new_copy
+  drop .claude/settings.json "\"Edit(./$path)\""
+  expect_fail "Claude Code lacks a community file" settings.json "$path"
+
+  new_copy
+  drop .opencode/opencode.jsonc "\"resource\": \"$path\""
+  expect_fail "OpenCode lacks a community file" opencode.jsonc "$path"
+
+  new_copy
+  drop AGENTS.md "- \`$path\`"
+  expect_fail "AGENTS.md lacks a community file" AGENTS.md "$path"
+done
+
 for rule in 'gh pr review *' 'gh issue comment *' 'sed -i*' 'tee *'; do
   new_copy
   drop .claude/settings.json "\"Bash($rule)\""
