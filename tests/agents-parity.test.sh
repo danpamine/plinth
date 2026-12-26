@@ -1,10 +1,13 @@
 #!/bin/sh
-# Verify that the Claude Code and OpenCode agent roles stay in parity and
-# that both tools ask before editing protected files and deny git hook
-# bypasses, comments, reviews and file writes. The protected list of the
-# guard step is the single source: the two tool configurations, AGENTS.md
-# and .github/CODEOWNERS are compared with it. The tool files and AGENTS.md
-# must not protect more than the guard; CODEOWNERS may list more.
+# Verify that the Claude Code, OpenCode and Antigravity CLI agent roles stay
+# in parity, that AGENTS.md is not cut by the Antigravity CLI, and that
+# Claude Code and OpenCode ask before editing protected files and deny git
+# hook bypasses, comments, reviews and file writes. The Antigravity CLI has
+# no project permission file (docs/runbooks/antigravity-cli.md). The
+# protected list of the guard step is the single source: the two tool
+# configurations, AGENTS.md and .github/CODEOWNERS are compared with it. The
+# tool files and AGENTS.md must not protect more than the guard; CODEOWNERS
+# may list more.
 # AGENTS_PARITY_ROOT points the checks at a copy of the repository; the
 # script uses it to prove that each check fails on a broken copy.
 set -eu
@@ -35,11 +38,13 @@ agents_md=$root/AGENTS.md
 codeowners=$root/.github/CODEOWNERS
 claude_dir=$root/.claude/agents
 opencode_dir=$root/.opencode/agents
+antigravity_dir=$root/.agents/agents
 claude_settings=$root/.claude/settings.json
 opencode_config=$root/.opencode/opencode.jsonc
 
 [ -d "$claude_dir" ] || fail "missing directory: .claude/agents"
 [ -d "$opencode_dir" ] || fail "missing directory: .opencode/agents"
+[ -d "$antigravity_dir" ] || fail "missing directory: .agents/agents"
 [ -f "$claude_settings" ] || fail "missing file: .claude/settings.json"
 [ -f "$opencode_config" ] || fail "missing file: .opencode/opencode.jsonc"
 [ -f "$guard_script" ] || fail "missing file: .devsecops/steps/guard.sh"
@@ -94,6 +99,33 @@ list_roles() {
   done | sort
 }
 
+# The Antigravity CLI names of a Claude Code `tools` value, one per line.
+# The mapping is the table of docs/runbooks/antigravity-cli.md.
+mapped_tools() {
+  printf '%s\n' "$1" | tr ',' '\n' | sed 's/[[:space:]]//g' | awk '
+    $0 == "Read" || $0 == "Grep" || $0 == "Glob" { name = "read_file" }
+    $0 == "Edit" { name = "edit_file" }
+    $0 == "Write" { name = "write_file" }
+    $0 == "Bash" { name = "run_command" }
+    name == "" { exit 1 }
+    !seen[name]++ { print name }
+    { name = "" }
+  '
+}
+
+# The entries of the `tools` list in the frontmatter of an Antigravity role.
+listed_tools() {
+  frontmatter "$1" | awk '
+    /^tools:/ { in_list = 1; next }
+    in_list && /^[[:space:]]*-[[:space:]]/ {
+      sub(/^[[:space:]]*-[[:space:]]*/, "")
+      print
+      next
+    }
+    { in_list = 0 }
+  '
+}
+
 require_line() {
   file=$1
   line=$2
@@ -113,10 +145,11 @@ printf '%s\n' \
   spec-architect \
   architecture-auditor \
   tdd-test-engineer \
-  rust-implementer | sort > "$tmp/expected"
+  go-implementer | sort > "$tmp/expected"
 
 list_roles "$claude_dir" > "$tmp/claude-roles"
 list_roles "$opencode_dir" > "$tmp/opencode-roles"
+list_roles "$antigravity_dir" > "$tmp/antigravity-roles"
 
 diff -u "$tmp/expected" "$tmp/claude-roles" > "$tmp/roles.diff" || {
   cat "$tmp/roles.diff" >&2
@@ -125,6 +158,10 @@ diff -u "$tmp/expected" "$tmp/claude-roles" > "$tmp/roles.diff" || {
 diff -u "$tmp/expected" "$tmp/opencode-roles" > "$tmp/roles.diff" || {
   cat "$tmp/roles.diff" >&2
   fail "OpenCode roles do not match the expected set"
+}
+diff -u "$tmp/expected" "$tmp/antigravity-roles" > "$tmp/roles.diff" || {
+  cat "$tmp/roles.diff" >&2
+  fail "Antigravity CLI roles do not match the expected set"
 }
 
 while IFS= read -r role; do
@@ -163,12 +200,47 @@ while IFS= read -r role; do
     cat "$tmp/body.diff" >&2
     fail "$role has different instructions"
   }
-done <<'EOF'
-spec-architect
-architecture-auditor
-tdd-test-engineer
-rust-implementer
-EOF
+
+  file=$antigravity_dir/$role.md
+  label=.agents/agents/$role.md
+  antigravity_name=$(frontmatter_value name "$file") ||
+    fail "missing name in $label"
+  [ "$antigravity_name" = "$role" ] ||
+    fail "$label declares name '$antigravity_name'"
+  antigravity_description=$(frontmatter_value description "$file") ||
+    fail "missing description in $label"
+  [ "$claude_description" = "$antigravity_description" ] ||
+    fail "$role has different descriptions in $label"
+  [ "$(frontmatter_value subagent "$file")" = true ] ||
+    fail "$label is not a subagent"
+  [ "$(frontmatter_value mainAgent "$file")" = false ] ||
+    fail "$label may run as the main agent"
+  body "$file" > "$tmp/antigravity-body" ||
+    fail "invalid frontmatter in $label"
+  diff -u "$tmp/claude-body" "$tmp/antigravity-body" > "$tmp/body.diff" || {
+    cat "$tmp/body.diff" >&2
+    fail "$role has different instructions in $label"
+  }
+  claude_tools=$(frontmatter_value tools "$claude_file") ||
+    fail "missing tools in .claude/agents/$role.md"
+  mapped_tools "$claude_tools" > "$tmp/want-tools" ||
+    fail "unmapped tool in .claude/agents/$role.md"
+  listed_tools "$file" > "$tmp/have-tools"
+  diff -u "$tmp/want-tools" "$tmp/have-tools" > "$tmp/tools.diff" || {
+    cat "$tmp/tools.diff" >&2
+    fail "$label has different tools"
+  }
+
+  for file in "$claude_file" "$opencode_file" "$file"; do
+    if grep -Eiq '(^|[^[:alpha:]])(rust|cargo|clippy)' "$file"; then
+      fail "${file#"$root"/} names Rust"
+    fi
+  done
+done < "$tmp/expected"
+
+# The Antigravity CLI cuts a rules file at this size.
+size=$(wc -c < "$agents_md")
+[ "$size" -le 24000 ] || fail "AGENTS.md has more than 24000 bytes"
 
 claude_list deny > "$tmp/claude-deny"
 [ -s "$tmp/claude-deny" ] ||
@@ -368,7 +440,7 @@ new_copy() {
   rm -rf "$copy"
   mkdir -p "$copy/.devsecops/steps" "$copy/.github"
   cp "$guard_script" "$copy/.devsecops/steps/guard.sh"
-  cp -R "$root/.claude" "$root/.opencode" "$copy/"
+  cp -R "$root/.claude" "$root/.opencode" "$root/.agents" "$copy/"
   cp "$agents_md" "$copy/AGENTS.md"
   cp "$codeowners" "$copy/.github/CODEOWNERS"
 }
@@ -491,5 +563,74 @@ for rule in 'gh pr review *' 'gh issue comment *' 'sed -i*' 'tee *'; do
   drop .opencode/opencode.jsonc "\"resource\": \"$rule\""
   expect_fail "OpenCode lacks a denial" "$rule"
 done
+
+for dir in .claude .opencode .agents; do
+  new_copy
+  rm "$copy/$dir/agents/go-implementer.md"
+  expect_fail "a role is deleted from $dir" roles go-implementer
+
+  new_copy
+  cp "$copy/$dir/agents/go-implementer.md" "$copy/$dir/agents/extra.md"
+  expect_fail "a role exists only in $dir" roles extra
+done
+
+role=.agents/agents/go-implementer.md
+
+new_copy
+replace "$role" "description: Implements" "description: Writes"
+expect_fail "Antigravity description differs" "$role" descriptions
+
+new_copy
+add_after "$role" "# Role" "One more instruction."
+expect_fail "Antigravity instructions differ" "$role" instructions
+
+new_copy
+drop "$role" "- run_command"
+expect_fail "Antigravity lacks a tool" "$role" tools
+
+new_copy
+add_after "$role" "- run_command" "  - search_files"
+expect_fail "Antigravity has an unmapped tool" "$role" tools
+
+new_copy
+drop "$role" "mainAgent: false"
+expect_fail "Antigravity role may be the main agent" "$role" "main agent"
+
+new_copy
+for dir in .claude .opencode .agents; do
+  add_after "$dir/agents/go-implementer.md" "# Role" "Run cargo."
+done
+expect_fail "a role names Rust" go-implementer "names Rust"
+
+# grow BYTES: pad AGENTS.md of the copy to exactly BYTES bytes.
+grow() {
+  have=$(wc -c < "$copy/AGENTS.md")
+  head -c $(($1 - have)) /dev/zero | tr '\0' x > "$tmp/pad"
+  cat "$tmp/pad" >> "$copy/AGENTS.md"
+}
+
+new_copy
+grow 24000
+expect_pass "AGENTS.md at the size limit"
+
+new_copy
+grow 24001
+expect_fail "AGENTS.md over the size limit" AGENTS.md 24000
+
+new_copy
+drop .claude/settings.json '"Edit(**/.agents/**)"'
+expect_fail "Claude Code lacks .agents" settings.json .agents
+
+new_copy
+drop .opencode/opencode.jsonc '"resource": "**/.agents/**"'
+expect_fail "OpenCode lacks .agents" opencode.jsonc .agents
+
+new_copy
+drop AGENTS.md '**/.agents/**'
+expect_fail "AGENTS.md lacks .agents" AGENTS.md .agents
+
+new_copy
+drop .github/CODEOWNERS '.agents/'
+expect_fail "CODEOWNERS lacks .agents" CODEOWNERS .agents
 
 ok "each parity check fails on a broken copy"
