@@ -1,6 +1,6 @@
 # 0004 - Pack embedding
 
-- Status: accepted
+- Status: superseded by ADR-010
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-002, R-018, R-019, section 4 and section 5
