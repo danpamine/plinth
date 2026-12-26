@@ -80,6 +80,7 @@ protected=(
   docs/SPEC.md
   ':(glob)**/.claude/**'
   ':(glob)**/.opencode/**'
+  ':(glob)**/.agents/**'
   .devsecops/
   hooks/
   config/

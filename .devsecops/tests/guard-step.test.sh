@@ -211,6 +211,7 @@ n=0
 for nested in crates/cli/AGENTS.md crates/cli/CLAUDE.md \
   crates/cli/.claude/settings.json crates/cli/.opencode/opencode.jsonc \
   apps/web/deep/.claude/agents/x.md apps/web/deep/AGENTS.md \
+  .agents/agents/x.md apps/web/deep/.agents/rules/x.md \
   LICENSE OUTPUT-LICENSE.md CONTRIBUTING.md SECURITY.md; do
   n=$((n + 1))
   dir=$tmp/nested-unsigned-$n
