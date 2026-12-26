@@ -1,6 +1,6 @@
 # 0008 - Tools of the Go pipeline
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-010, R-022, R-023, R-027, R-028, section 4
