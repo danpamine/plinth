@@ -219,16 +219,12 @@ fake_bin=$tmp/fake-bin
 mkdir -p "$fake_bin" || exit 1
 tools=(rumdl ast-grep gitleaks trivy cargo-deny cargo-llvm-cov cargo-cyclonedx)
 versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10)
-platforms=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
-  x86_64-apple-darwin aarch64-apple-darwin)
+platform=x86_64-unknown-linux-gnu
 digests=()
 for i in "${!tools[@]}"; do
   binary=$fake_bin/${tools[$i]}
-  if [[ ${tools[$i]} == rumdl ]]; then
-    printf '#!/usr/bin/env bash\nprintf "rumdl 0.3.10\\n"\n' > "$binary"
-  else
-    printf '#!/usr/bin/env bash\nexit 0\n' > "$binary"
-  fi
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s %s"\n' \
+    "${tools[$i]}" "${versions[$i]}" > "$binary"
   chmod +x "$binary" || exit 1
   digests[$i]=$(hash_of "$binary")
 done
@@ -238,13 +234,8 @@ fake_lock=$tmp/tools.lock
   for i in "${!tools[@]}"; do
     name=${tools[$i]}
     printf '\n[tools.%s]\nversion = "%s"\n' "$name" "${versions[$i]}"
-    printf '\n[tools.%s.sha256]\n' "$name"
-    for platform in "${platforms[@]}"; do
-      if [[ $name == cargo-deny && $platform == x86_64-apple-darwin ]]; then
-        continue
-      fi
-      printf '%s = "%s"\n' "$platform" "${digests[$i]}"
-    done
+    printf '\n[tools.%s.sha256]\n%s = "%s"\n' \
+      "$name" "$platform" "${digests[$i]}"
   done
 } > "$fake_lock"
 
