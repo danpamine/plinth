@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/danpamine/plinth/internal/testkit"
+	"plinth/internal/testkit"
 )
 
 func TestWriteFileCreatesTheParentFolders(t *testing.T) {

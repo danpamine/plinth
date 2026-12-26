@@ -1,3 +1,3 @@
-module github.com/danpamine/plinth
+module plinth
 
 go 1.27.5

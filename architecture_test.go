@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danpamine/plinth/internal/testkit"
+	"plinth/internal/testkit"
 )
 
 const tableFile = "config/architecture/dependencies.toml"
@@ -192,7 +192,7 @@ func TestModuleHasOnlyAllowedImports(t *testing.T) {
 	}
 }
 
-const module = "github.com/danpamine/plinth"
+const module = "plinth"
 
 func write(t *testing.T, root, name, content string) {
 	t.Helper()

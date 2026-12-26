@@ -3,7 +3,7 @@ package adapters_test
 import (
 	"testing"
 
-	"github.com/danpamine/plinth/internal/adapters"
+	"plinth/internal/adapters"
 )
 
 func TestRunReturnsTheProgramName(t *testing.T) {

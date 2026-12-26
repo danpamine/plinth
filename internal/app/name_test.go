@@ -3,7 +3,7 @@ package app_test
 import (
 	"testing"
 
-	"github.com/danpamine/plinth/internal/app"
+	"plinth/internal/app"
 )
 
 func TestProgramName(t *testing.T) {

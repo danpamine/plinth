@@ -3,7 +3,7 @@ package domain_test
 import (
 	"testing"
 
-	"github.com/danpamine/plinth/internal/domain"
+	"plinth/internal/domain"
 )
 
 func TestProgramName(t *testing.T) {
