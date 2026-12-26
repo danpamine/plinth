@@ -88,7 +88,7 @@ if [[ -f $manifest ]]; then
     }
     END { print count + 0 }
   ' "$manifest")
-  check 'tools.lock has four platform hashes' "$hash_count" 4
+  check 'tools.lock has one rumdl hash, for Linux x86_64' "$hash_count" 1
 fi
 
 # Runner registration: derived from the real runner with stubbed steps.
@@ -149,9 +149,6 @@ version = "$version"
 
 [tools.rumdl.sha256]
 x86_64-unknown-linux-gnu = "21d03418add1dee37337fab0efd956db6797454c28626978d104219b946616fd"
-aarch64-unknown-linux-gnu = "6a2024ebd2841034e311e6447196a1a669ba089f1949fd3ae444305edd4b66c7"
-x86_64-apple-darwin = "c454cfb398a05afd7485b6651040fbc92c1583b2a8c8f4f42b073aef7c4bc8f1"
-aarch64-apple-darwin = "cc4980510625d9e676aa54608f0fdb3f50a157b7791cf4cef64994b11646bbe5"
 EOF
 }
 

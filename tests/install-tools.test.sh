@@ -55,8 +55,9 @@ hash_of() {
   fi
 }
 
-tools=(rumdl ast-grep gitleaks trivy cargo-deny cargo-llvm-cov cargo-cyclonedx)
-versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10)
+tools=(rumdl ast-grep gitleaks trivy cargo-deny cargo-llvm-cov cargo-cyclonedx
+  golangci-lint cyclonedx-gomod go-licence-detector)
+versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10 2.16.0 1.12.0 0.11.1)
 platform=x86_64-unknown-linux-gnu
 
 fixture=$tmp/fixture
@@ -75,6 +76,9 @@ assets=(
   "cargo-deny-0.22.2-x86_64-unknown-linux-musl.tar.gz"
   "cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
   "cargo-cyclonedx-x86_64-unknown-linux-gnu.tar.xz"
+  "golangci-lint-2.16.0-linux-amd64.tar.gz"
+  "cyclonedx-gomod_1.12.0_linux_amd64.tar.gz"
+  "go-licence-detector"
 )
 
 make_archive() {
@@ -83,6 +87,9 @@ make_archive() {
   mkdir -p "$stage" || exit 1
   cp "$fixture/tool" "$stage/$tool" || exit 1
   case $asset in
+    "$tool")
+      cp "$stage/$tool" "$archives/$asset" || exit 1
+      ;;
     *.zip)
       (cd "$stage" && zip -q "$archives/$asset" "$tool") || exit 1
       ;;
@@ -110,7 +117,34 @@ lock=$fixture/tools.lock
     printf '\n[tools.%s.sha256]\n%s = "%s"\n' \
       "${tools[$i]}" "$platform" "$digest"
   done
+  printf '\n[tools.govulncheck]\nversion = "1.11.0"\nbuild = "go-install"\n'
+  printf 'module = "golang.org/x/vuln/cmd/govulncheck"\ngo = "1.27.5"\n'
+  printf 'source = "module-build"\n'
+  printf '\n[tools.govulncheck.sha256]\n%s = "%s"\n' "$platform" "$digest"
 } > "$lock"
+
+stubs=$tmp/stubs
+mkdir -p "$stubs" || exit 1
+cat > "$stubs/go" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == env ]]; then
+  printf '%s\n' "$STUB_MODCACHE"
+  exit 0
+fi
+{
+  printf 'args=%s\n' "$*"
+  for name in GOBIN GOENV GOFLAGS GOEXPERIMENT GOFIPS140 GOAMD64 \
+    GOTOOLCHAIN CGO_ENABLED GOOS GOARCH GOMODCACHE; do
+    printf '%s=%s\n' "$name" "${!name-unset}"
+  done
+} > "$STUB_RECORD"
+mkdir -p "$GOPATH/bin" || exit 1
+printf '%s\n' "${STUB_CONTENT:-a locked tool binary}" \
+  > "$GOPATH/bin/govulncheck"
+EOF
+chmod +x "$stubs/go" || exit 1
+PATH=$stubs:$PATH
+export STUB_MODCACHE=$tmp/modcache STUB_RECORD=$tmp/go-record
 
 run_install() {
   local log=$1 archive_dir=${2:-$archives} lock_file=${3:-$lock} bin_dir=${4:-$bin}
@@ -120,7 +154,8 @@ run_install() {
     PROJECT_ROOT="$fixture" bash "$script" > "$log" 2>&1
 }
 
-run_install "$tmp/good.log"
+GOBIN=/elsewhere GOFLAGS=-tags=junk GOAMD64=v3 GOEXPERIMENT=junk \
+  run_install "$tmp/good.log"
 rc=$?
 check 'install-tools succeeds with pinned archives' "$rc" 0
 for i in "${!tools[@]}"; do
@@ -133,6 +168,41 @@ for i in "${!tools[@]}"; do
 done
 assert_contains 'GITHUB_PATH receives the binary directory' \
   "$(cat "$tmp/github-path")" "$bin"
+
+check 'govulncheck is built and installed' \
+  "$([[ -x $bin/govulncheck ]] && printf yes || printf no)" yes
+assert_contains 'govulncheck is reported' "$(cat "$tmp/good.log")" \
+  'govulncheck 1.11.0 installed'
+record=$(cat "$STUB_RECORD" 2>/dev/null)
+for line in \
+  'args=install -trimpath golang.org/x/vuln/cmd/govulncheck@v1.11.0' \
+  'GOBIN=unset' 'GOENV=off' 'GOFLAGS=' 'GOEXPERIMENT=' 'GOFIPS140=off' \
+  'GOAMD64=v1' 'GOTOOLCHAIN=go1.27.5' 'CGO_ENABLED=0' 'GOOS=linux' \
+  'GOARCH=amd64' "GOMODCACHE=$STUB_MODCACHE"; do
+  check "the build runs with $line" \
+    "$(grep -Fxc -- "$line" <<<"$record")" 1
+done
+
+STUB_CONTENT=different run_install "$tmp/built.log" "$archives" "$lock" \
+  "$tmp/built-bin"
+rc=$?
+check_failure 'a built binary that differs from the lock fails' "$rc"
+assert_contains 'the built mismatch names the tool and platform' \
+  "$(cat "$tmp/built.log")" "binary sha256 mismatch for govulncheck on $platform"
+check 'a mismatching built binary is not installed' \
+  "$([[ -e $tmp/built-bin/govulncheck ]] && printf yes || printf no)" no
+
+bare=$tmp/bare
+mkdir -p "$bare" || exit 1
+for asset in "${assets[@]}"; do
+  cp "$archives/$asset" "$bare/" || exit 1
+done
+printf 'tampered\n' > "$bare/go-licence-detector"
+run_install "$tmp/bare.log" "$bare" "$lock" "$tmp/bare-bin"
+rc=$?
+check_failure 'a tampered bare binary fails installation' "$rc"
+assert_contains 'the tampered bare binary is named' \
+  "$(cat "$tmp/bare.log")" 'archive sha256 mismatch for go-licence-detector'
 
 tampered=$tmp/tampered
 mkdir -p "$tampered" || exit 1
