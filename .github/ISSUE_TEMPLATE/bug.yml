@@ -1,0 +1,23 @@
+name: Bug report
+description: Something does not match the spec.
+labels: ["type: bug", "needs triage"]
+body:
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran. Never paste a token or personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+    validations:
+      required: true
