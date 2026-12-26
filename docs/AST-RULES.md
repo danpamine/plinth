@@ -11,13 +11,13 @@ when an entry has no rule file, or when an entry has no reason.
   callers can match on them. `anyhow` belongs to the CLI adapter (ADR-001).
 - `no-commented-out-code`: Commented-out code rots and hides intent. Delete
   it or reference an issue (ER-005).
-- `no-coverage-hiding`: Coverage is 100% with no exclusion annotations. Do
-  not hide code from the report (ER-005).
 - `no-comments`: Go code, tests included, says what it does through names
   and extracted functions, because a comment drifts from the code. Only a
   `//go:` directive, an `Example` output block and a one-line `// why:`
   comment of at most 100 characters stay, the last for a constraint the code
   cannot show. A TODO becomes an open issue.
+- `no-coverage-hiding`: Coverage is 100% with no exclusion annotations. Do
+  not hide code from the report (ER-005).
 - `no-curl-pipe-shell`: Piping a download into a shell runs code nobody
   reviewed or verified. Download the file, check it, then run it.
 - `no-fs-in-layers`: No file-system I/O in domain and application. File
