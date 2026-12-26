@@ -4,7 +4,7 @@ Instructions for AI coding agents working in the plinth repository. They apply
 to Claude Code, OpenCode and the Antigravity CLI alike. `CLAUDE.md` only
 imports this file.
 
-plinth is a Rust command-line tool that creates governed monorepos from
+plinth is a Go command-line tool that creates governed monorepos from
 packs. `docs/SPEC.md` is the source of truth: when the code and the spec
 disagree, the spec changes first, with the owner's approval. The spec is
 a protected file: the agent proposes the change and stops.
@@ -38,6 +38,9 @@ by id.
 
 - Write nothing to GitHub except commits, pushes and the body of the pull
   request you were asked to open.
+- One exception: a planning session that the owner opens may create and edit
+  issues, milestones and labels on the owner's explicit request. It never
+  posts a comment or a review.
 - Never post a comment or a review on an issue or a pull request, by any
   command or API call. Report, ask and show proposed diffs to the owner in
   the session.
@@ -50,13 +53,14 @@ by id.
   tool.
 - Never write a file with a script, a heredoc, a redirection (`>`, `>>`),
   an in-place flag (`sed -i`, `perl -i`) or `tee`.
-- The permission rules of both tools deny the interpreters and the in-place
-  flags, but heredocs and redirections stay open in the tools. For those the
-  rule is by instruction, and the signed-commit guard is the control.
-- Formatters and generators of the pipeline and of the Rust toolchain (for
-  example `cargo fmt` and `cargo update`) are allowed, because rewriting
-  files is their documented function. Run them; do not reproduce their
-  effect by hand.
+- The permission rules of Claude Code and OpenCode deny the interpreters and
+  the in-place flags, but heredocs and redirections stay open in the tools.
+  For those the rule is by instruction, and the signed-commit guard is the
+  control.
+- Formatters and generators of the pipeline and of the Go toolchain (for
+  example `gofmt` and `go mod tidy`) are allowed, because rewriting files is
+  their documented function. Run them; do not reproduce their effect by
+  hand.
 
 ## Git flow
 
@@ -120,20 +124,24 @@ The `guard` pipeline step enforces this list.
 
 ## Architecture
 
-Hexagonal inside a Cargo workspace, decided in ADR-001 and approved by
-the owner:
+Hexagonal inside one Go module, decided in ADR-001, kept by ADR-010 and
+approved by the owner:
 
-- `plinth-domain` (`crates/domain`) is pure: no I/O, no clock, no file system.
-- `plinth-app` (`crates/app`) holds the use cases and the ports they need.
-- `plinth-cli` (`crates/cli`) holds the command-line and file-system adapters.
-- Dependencies point one way: `cli` to `app` to `domain`.
+- `internal/domain` is pure: no I/O, no clock, no file system.
+- `internal/app` holds the use cases and the ports they need.
+- `internal/adapters` holds the command-line and file-system adapters and the
+  embedded packs.
+- `internal/testkit` holds helpers for tests. Only test files import it.
+- `cmd/plinth` is the only `main`. It calls the adapter and holds no logic.
+- Dependencies point one way: `cmd/plinth` to `internal/adapters` to
+  `internal/app` to `internal/domain`.
 
 ## Engineering rules
 
 - **ER-001 Spec first.** A behavior change starts in `docs/SPEC.md`,
   approved by the owner, before code follows.
 - **ER-002 English only.** All repository content is English.
-- **ER-003 Dependencies need a reason.** A new direct crate or tool needs
+- **ER-003 Dependencies need a reason.** A new direct module or tool needs
   a written reason: what it solves, why the standard library is not enough,
   and its maintenance cost.
 - **ER-004 Tests first.** Acceptance criteria become tests before the
@@ -156,11 +164,9 @@ the owner:
 ## Quality rules
 
 - 100% line coverage on plinth itself, with no exclusion annotations.
-- No lint suppression of any kind. Clippy warnings are errors.
+- No lint suppression of any kind. Lint and `go vet` findings are errors.
 - All repository content is in English. Markdown lines have at most 80
   columns.
-- Library and tool versions come from Cargo or the versions manifest at
+- Library and tool versions come from `go.mod` or the versions manifest at
   implementation time, never from memory or from this file.
-- Until the pipeline exists (M0-05), run the checks the issue's Verification
-  section lists. Afterwards, run the pipeline in `pre-push` mode before
-  pushing.
+- Run the pipeline in `pre-push` mode before pushing.
