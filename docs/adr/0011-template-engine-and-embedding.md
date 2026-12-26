@@ -18,9 +18,12 @@ and ADR-004 (pack embedding) are made again. The spec binds them:
   names.
 - R-017: the same inputs and manifest produce byte-identical output.
 
-The statements about behavior below were checked with throwaway programs
-outside the repository, with the Go 1.27.5 toolchain of `go.mod`.
-Version and maintenance data were read on 2026-12-26 (see Sources).
+The behavior of `embed` and `text/template` described below was checked
+with throwaway programs outside the repository, with the Go 1.27.5
+toolchain of `go.mod`. The exception is the rule for empty directories,
+which comes from the `embed` documentation. What is said about the other
+engines comes from their source. Version and maintenance data were read
+on 2026-12-26 (see Sources).
 
 ## Template engine options
 
@@ -80,7 +83,7 @@ same interface that `os.DirFS` gives for `--packs-dir`.
 The probe found behavior that the decision has to handle:
 
 - Without the `all:` prefix, files and directories that start with `.`
-  or `_` are left out. `.claude/` and `specs/_template/` disappeared.
+  or `_` are left out. `.claude/` and `files/_template/` disappeared.
 - A directory that holds a `go.mod` is left out, with or without `all:`,
   and the build reports no error. The Go pack needs a `go.mod`.
 - A symlink found while walking a directory is left out, with no error.
@@ -149,9 +152,10 @@ An override tree and the embedded packs then give the same result.
   as an action. The probe shows a parse error, not wrong output.
 - `text/template` has no raw block. A file with many literal `<%`, such
   as JSP or ERB, needs one action for each.
-- Built-ins other than `printf` stay available. `index` returns an empty
-  value for a missing map key, even with `missingkey=error`, so pack
-  files read placeholders with the dot form.
+- Built-ins other than `printf` stay available. On a `map[string]any`,
+  `index` with a missing key does not fail, even with `missingkey=error`:
+  it renders the text `<no value>`. Pack files read placeholders with the
+  dot form.
 - A condition alone on a line leaves an empty line. Pack authors trim it
   with `<%-` or `-%>`, and the golden test catches mistakes.
 - Editing an embedded pack needs a rebuild. `--packs-dir` avoids it
@@ -166,8 +170,15 @@ An override tree and the embedded packs then give the same result.
 
 ## Spec impact
 
-None. R-002, R-003 and R-017 are met as written. Q7 stays open for the
-CLI parser (ADR-012).
+Q7 is resolved once ADR-005, ADR-011 and ADR-012 are accepted. The owner
+then changes `docs/SPEC.md` in a signed commit:
+
+- Section 7: remove Q7.
+- R-003: reword the acceptance sentence that says "through a raw block".
+  `text/template` has no raw block, and a literal `<%` is written as an
+  action.
+- Section 4: add to the `pack.toml` fields the executable files and the
+  empty directories that this ADR relies on.
 
 ## Sources
 
