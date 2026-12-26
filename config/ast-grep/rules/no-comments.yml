@@ -1,0 +1,53 @@
+id: no-comments
+language: go
+severity: error
+message: 'No comments. Rename or extract until the code says it. Keep only a
+  //go: directive, an Example output block or a one-line // why: comment of at
+  most 100 characters.'
+files:
+  - 'cmd/**/*.go'
+  - 'internal/**/*.go'
+utils:
+  example-body:
+    kind: block
+    inside:
+      kind: function_declaration
+      has:
+        field: name
+        regex: '^Example($|[_A-Z0-9])'
+  output-heading:
+    kind: comment
+    regex: '^//\s*(?i:(unordered )?output):'
+  example-output:
+    inside:
+      matches: example-body
+    not:
+      precedes:
+        kind: statement_list
+        stopBy: end
+    any:
+      - matches: output-heading
+      - follows:
+          matches: output-heading
+          stopBy:
+            not:
+              kind: comment
+  why-comment:
+    kind: comment
+    regex: '^// why:'
+  one-line-why:
+    kind: comment
+    regex: '^// why: \S.{0,91}$'
+    not:
+      any:
+        - follows:
+            matches: why-comment
+        - precedes:
+            matches: why-comment
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: '^//go:[a-z]'
+      - matches: example-output
+      - matches: one-line-why
