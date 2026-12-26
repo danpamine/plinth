@@ -66,6 +66,8 @@ register_step 'pre-push ci' go-vet 'Go vet' '' \
   "$SCRIPT_DIR/steps/go-vet.sh"
 register_step 'pre-push ci' go-lint 'Go lint' '' \
   "$SCRIPT_DIR/steps/go-lint.sh"
+register_step 'pre-push ci' go-test 'Go test' '' \
+  "$SCRIPT_DIR/steps/go-test.sh"
 register_step 'pre-push ci' rust-deny 'Rust deny' '' \
   "$SCRIPT_DIR/steps/rust-deny.sh"
 register_step 'pre-push ci' coverage 'Coverage' '' \

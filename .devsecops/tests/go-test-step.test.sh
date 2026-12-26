@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Self-tests for the Go test step. The step runs against a fixture module
+# that passes and against modules that skip, miss tests, race or depend on
+# the order of their tests.
+set -u -o pipefail
+LC_ALL=C
+export LC_ALL
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
+step=$root/.devsecops/steps/go-test.sh
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-go-test.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+
+failures=0
+total=0
+
+check() {
+  local name=$1 actual=$2 expected=$3
+  total=$((total + 1))
+  if [[ $actual == "$expected" ]]; then
+    printf '[ OK ] %s\n' "$name"
+  else
+    printf '[FAIL] %s: expected "%s", got "%s"\n' "$name" "$expected" "$actual"
+    failures=$((failures + 1))
+  fi
+}
+
+assert_contains() {
+  local name=$1 haystack=$2 needle=$3
+  total=$((total + 1))
+  if [[ $haystack == *"$needle"* ]]; then
+    printf '[ OK ] %s\n' "$name"
+  else
+    printf '[FAIL] %s: missing %s\n' "$name" "$needle"
+    printf '%s\n' "$haystack" | sed 's/^/    /' >&2
+    failures=$((failures + 1))
+  fi
+}
+
+# write <module> <path> <printf format>: one file of a fixture module.
+write() {
+  local file=$tmp/$1/$2
+  mkdir -p "$(dirname "$file")" || exit 1
+  # shellcheck disable=SC2059
+  printf "$3" > "$file" || exit 1
+}
+
+source_file='package main\n\nfunc main() {}\n'
+head='package main\n\nimport "testing"\n\n'
+passing="${head}func TestPass(t *testing.T) {}\n"
+
+# module <name> [<main_test.go>]: a module with one main package.
+module() {
+  write "$1" go.mod "module example.test/$1\n\ngo 1.21\n"
+  write "$1" main.go "$source_file"
+  if (($# > 1)); then
+    write "$1" main_test.go "$2"
+  fi
+}
+
+# run_step <module>: sets output and status.
+run_step() {
+  output=$(PROJECT_ROOT=$tmp/$1 bash "$step" 2>&1)
+  status=$?
+}
+
+# fails <name> <module> <message>
+fails() {
+  run_step "$2"
+  check "$1 fails" "$status" '1'
+  assert_contains "$1 says why" "$output" "$3"
+}
+
+# fails_on_a_repeated_run <name> <module> <message>: shuffled order shows an
+# order dependency only in some runs.
+fails_on_a_repeated_run() {
+  local run
+  for ((run = 0; run < 40; run++)); do
+    run_step "$2"
+    ((status == 0)) || break
+  done
+  check "$1 fails" "$status" '1'
+  assert_contains "$1 says why" "$output" "$3"
+}
+
+module clean "$passing"
+run_step clean
+check 'a clean module passes' "$status" '0'
+assert_contains 'the pass lists the package' "$output" 'example.test/clean'
+
+module external "package main_test\n\nimport \"testing\"\n\n\
+func TestPass(t *testing.T) {}\n"
+run_step external
+check 'an external test package counts as tests' "$status" '0'
+
+n=0
+for call in 't.Skip("x")' 't.Skipf("x")' 't.SkipNow()'; do
+  n=$((n + 1))
+  module "skip$n" "${head}func TestSkip(t *testing.T) {\n\t$call\n}\n"
+  fails "a test with $call" "skip$n" 'skipped tests are not allowed'
+done
+
+module hidden-skip "${head}func TestSkip(t *testing.T) {
+\tskip := t.Skip\n\tskip(\"x\")\n}\n"
+fails 'a skip that only shows at run time' hidden-skip \
+  'a test was skipped at run time'
+
+module loud-skip "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n\t\"strings\"
+\t\"testing\"\n)\n\nfunc TestMain(m *testing.M) {\n\tcode := m.Run()
+\tfmt.Print(strings.Repeat(\"noise\\\\n\", 200000))\n\tos.Exit(code)\n}\n
+func TestSkip(t *testing.T) {\n\tskip := t.Skip\n\tskip(\"x\")\n}\n"
+fails 'a run-time skip followed by much output' loud-skip \
+  'a test was skipped at run time'
+
+module bare
+fails 'a module with no test file' bare 'example.test/bare'
+
+module partial "$passing"
+write partial lonely/lonely.go 'package lonely\n'
+fails 'a package with no test file' partial \
+  'package without a test file: example.test/partial/lonely'
+
+module excluded
+write excluded main_test.go "//go:build never\n\n$passing"
+fails 'a test file that is never built' excluded 'without a test file'
+
+module hollow 'package main\n'
+fails 'test files without a test' hollow 'the module has no tests'
+
+module failing "${head}func TestBroken(t *testing.T) {\n\tt.Fail()\n}\n"
+fails 'a failing test' failing 'failure summary'
+assert_contains 'the summary names the package' "$output" \
+  'FAIL example.test/failing'
+assert_contains 'the summary names the test' "$output" \
+  'test example.test/failing: TestBroken'
+
+many=$head
+for name in A B C D E F; do
+  many+="func Test$name(t *testing.T) {\n\tt.Fail()\n}\n"
+done
+module crowded "$many"
+output=$(ENGINE_TAIL_LINES=4 PROJECT_ROOT=$tmp/crowded bash "$step" 2>&1)
+assert_contains 'a long summary counts what it omits' "$output" \
+  'and 5 more failing test(s) omitted'
+
+module racy "package main\n\nimport (\n\t\"sync\"\n\t\"testing\"\n)\n\n\
+func TestRace(t *testing.T) {\n\tvar wg sync.WaitGroup\n\tn := 0
+\tfor range [2]int{} {\n\t\twg.Add(1)
+\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tn++\n\t\t}()\n\t}
+\twg.Wait()\n\t_ = n\n}\n"
+fails_on_a_repeated_run 'a data race' racy 'data race'
+
+module ordered "${head}var ready bool\n
+func TestFirst(t *testing.T) { ready = true }\n
+func TestSecond(t *testing.T) {\n\tif !ready {\n\t\tt.Fatal(\"order\")\n\t}\n}\n"
+fails_on_a_repeated_run 'a test that depends on the order' ordered \
+  'TestSecond'
+
+module narrowed "${head}func TestBroken(t *testing.T) {\n\tt.Fail()\n}\n
+func TestPass(t *testing.T) {}\n"
+output=$(GOFLAGS=-run=TestPass PROJECT_ROOT=$tmp/narrowed bash "$step" 2>&1)
+check 'GOFLAGS cannot narrow the tests' "$?" '1'
+assert_contains 'the narrowed run still fails on the test' "$output" \
+  'TestBroken'
+
+mkdir -p "$tmp/empty" || exit 1
+run_step empty
+check 'the step fails without a module' "$status" '1'
+env -u PROJECT_ROOT bash "$step" >/dev/null 2>&1
+check 'the step fails without PROJECT_ROOT' "$?" '1'
+
+printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
+[ "$failures" -eq 0 ]
