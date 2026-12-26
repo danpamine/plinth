@@ -32,7 +32,7 @@ means new hashes in a reviewed change to a protected file.
 ### rumdl
 
 - **Solves**: lints the Markdown of the repository in the `markdown` step.
-- **Why not the standard library**: Markdown rules (R-023) need a Markdown
+- **Why not the standard library**: Markdown rules (R-022) need a Markdown
   linter; ADR-005 compares rumdl with markdownlint-cli2 and picks rumdl.
 - **Maintenance cost**: releases are frequent and the project calls itself
   Beta, so each bump needs a tighter review (ADR-005, Maintenance). It ships
@@ -82,7 +82,7 @@ means new hashes in a reviewed change to a protected file.
 
 ### cargo-llvm-cov
 
-- **Solves**: measures line coverage in the `coverage` step (R-024).
+- **Solves**: measures line coverage in the `coverage` step (R-023).
 - **Why not the standard library**: `cargo test` does not report coverage.
 - **Maintenance cost**: it depends on the LLVM tools of the pinned toolchain,
   so a toolchain bump can need a new version.
