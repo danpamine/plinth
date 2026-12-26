@@ -1,0 +1,138 @@
+id: no-comments
+valid:
+  - |
+    //go:build linux
+
+    package domain
+  - |
+    package packs
+
+    import "embed"
+
+    //go:embed all:files
+    var files embed.FS
+  - |
+    package app_test
+
+    func ExampleProgramName() {
+    	print("plinth")
+    	// Output: plinth
+    }
+  - |
+    package app_test
+
+    func Example() {
+    	print("a\nb")
+    	// Output:
+    	// a
+    	// b
+    }
+  - |
+    package app_test
+
+    func ExampleList_unordered() {
+    	print("b\na")
+    	// Unordered output:
+    	// a
+    	// b
+    }
+  - |
+    package domain
+
+    // why: the standard library has no TOML parser.
+    func read() {}
+  - |
+    package domain
+
+    var limit = 1 // why: the hosting service rejects a second value.
+  - |
+    package domain
+
+    // why: 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901
+    func exactlyOneHundredCharacters() {}
+  - |
+    package domain
+
+    var url = "https://example.com/* not a comment */"
+invalid:
+  - |
+    package domain
+
+    // ProgramName returns the name of the program.
+    func ProgramName() string { return "plinth" }
+  - |
+    package domain
+
+    /*
+    Block comment.
+    */
+    var name = "plinth"
+  - |
+    package domain
+
+    /* why: a block comment is not the exception. */
+    var name = "plinth"
+  - |
+    package domain
+
+    // TODO(#12): remove this.
+    var name = "plinth"
+  - |
+    package domain
+
+    // why:
+    var name = "plinth"
+  - |
+    package domain
+
+    // why: 012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012
+    func oneHundredAndOneCharacters() {}
+  - |
+    package domain
+
+    // why: a constraint that does not fit on
+    // one line.
+    var name = "plinth"
+  - |
+    package domain
+
+    // why: a constraint that does not fit on
+    // why: one line.
+    var name = "plinth"
+  - |
+    package app_test
+
+    func ExampleProgramName() {
+    	// Print the name.
+    	print("plinth")
+    	// Output: plinth
+    }
+  - |
+    package app_test
+
+    func ExampleProgramName() {
+    	// Output: plinth
+    	print("plinth")
+    }
+  - |
+    package app_test
+
+    func TestProgramName() {
+    	// Output: plinth
+    }
+  - |
+    package app_test
+
+    func Examplemissing() {
+    	// Output: plinth
+    }
+  - |
+    package domain
+
+    //nolint:all
+    var name = "plinth"
+  - |
+    package domain
+
+    // go:build linux
+    var name = "plinth"

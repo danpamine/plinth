@@ -165,6 +165,11 @@ approved by the owner:
 
 - 100% line coverage on plinth itself, with no exclusion annotations.
 - No lint suppression of any kind. Lint and `go vet` findings are errors.
+- No comments in Go code, tests included: rename or extract until the code
+  says what it does. The exceptions are a `//go:` directive, an `Example`
+  output block and a one-line `// why:` comment of at most 100 characters
+  that records a constraint the code cannot show. Open an issue instead of
+  writing a TODO.
 - All repository content is in English. Markdown lines have at most 80
   columns.
 - Library and tool versions come from `go.mod` or the versions manifest at
