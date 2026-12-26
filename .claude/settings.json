@@ -39,6 +39,7 @@
       "Edit(./.devsecops/**)",
       "Edit(./hooks/**)",
       "Edit(./config/**)",
+      "Edit(./.golangci.yml)",
       "Edit(./.github/**)",
       "Edit(./allowed_signers)",
       "Edit(./rust-toolchain.toml)",
