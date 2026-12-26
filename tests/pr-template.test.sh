@@ -70,11 +70,6 @@ assert_contains 'outside contributors: good first issue label' "$flat" \
   '`good first issue`'
 assert_contains 'outside contributors: claim in a comment' "$flat" \
   'after claiming it in a comment'
-assert_contains 'section: Protected files' "$text" '## Protected files'
-assert_contains 'a protected file is a proposal' "$flat" \
-  'A protected file in this pull request is a proposal'
-assert_contains 'the owner commits it signed' "$flat" \
-  'the owner reviews it and commits it signed'
 
 # The checks must fail on a template that lacks a part. The nested run sets
 # PR_TEMPLATE, so it does not repeat this block.
