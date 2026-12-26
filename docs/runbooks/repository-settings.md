@@ -188,5 +188,6 @@ gh api "repos/$repo/community/profile" \
 
 Expected: `[true,true]`
 
-The profile also reports no issue template, because the repository has none
-yet.
+GitHub's profile also reports no issue template, although the repository has
+three issue forms under `.github/ISSUE_TEMPLATE/`. The code of conduct is the
+only community file that is missing.
