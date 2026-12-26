@@ -1,6 +1,6 @@
 # 0002 - Template engine
 
-- Status: accepted
+- Status: superseded by ADR-010
 - Date: 2026-11-30
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-002, R-003, R-018, section 5 and section 7 Q7
