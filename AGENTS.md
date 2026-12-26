@@ -1,7 +1,8 @@
 # AGENTS.md
 
 Instructions for AI coding agents working in the plinth repository. They apply
-to Claude Code and OpenCode alike. `CLAUDE.md` only imports this file.
+to Claude Code, OpenCode and the Antigravity CLI alike. `CLAUDE.md` only
+imports this file.
 
 plinth is a Rust command-line tool that creates governed monorepos from
 packs. `docs/SPEC.md` is the source of truth: when the code and the spec
@@ -102,6 +103,7 @@ Protected paths:
 - `AGENTS.md` and `CLAUDE.md`, at any depth (`**/AGENTS.md`)
 - `docs/SPEC.md`
 - `.claude/` and `.opencode/`, at any depth (`**/.claude/**`)
+- `.agents/`, at any depth (`**/.agents/**`)
 - `.devsecops/`
 - `hooks/`
 - `config/`

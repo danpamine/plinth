@@ -5,6 +5,7 @@ CLAUDE.md @danpamine
 /docs/SPEC.md @danpamine
 .claude/ @danpamine
 .opencode/ @danpamine
+.agents/ @danpamine
 /.devsecops/ @danpamine
 /hooks/ @danpamine
 /config/ @danpamine
