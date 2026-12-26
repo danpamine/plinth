@@ -72,10 +72,11 @@ lock_value() {
 }
 
 tools=(rumdl ast-grep gitleaks trivy cargo-deny \
-  cargo-llvm-cov cargo-cyclonedx)
-versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10)
-platforms=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
-  x86_64-apple-darwin aarch64-apple-darwin)
+  cargo-llvm-cov cargo-cyclonedx golangci-lint cyclonedx-gomod \
+  go-licence-detector govulncheck)
+versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10 2.16.0 1.12.0 \
+  0.11.1 1.11.0)
+platform=x86_64-unknown-linux-gnu
 
 hash_count() {
   awk -v section="[$1]" '
@@ -98,24 +99,37 @@ if [[ -f $lock ]]; then
     name=${tools[$i]}
     check "tools.lock pins $name" \
       "$(lock_value "tools.$name" version "$lock")" "${versions[$i]}"
-    expected=4
-    [[ $name == cargo-deny ]] && expected=3
-    check "tools.lock has $expected hashes for $name" \
-      "$(hash_count "tools.$name.sha256" "$lock")" "$expected"
-    check "tools.lock has $expected archive hashes for $name" \
-      "$(hash_count "tools.$name.archive" "$lock")" "$expected"
+    archives=1
+    [[ $name == govulncheck ]] && archives=0
+    check "tools.lock has one binary hash for $name" \
+      "$(hash_count "tools.$name.sha256" "$lock")" 1
+    check "tools.lock has $archives archive hash for $name" \
+      "$(hash_count "tools.$name.archive" "$lock")" "$archives"
     case $(lock_value "tools.$name" source "$lock") in
-      checksum-file | release-digest) source_ok=yes ;;
+      checksum-file | release-digest | module-build) source_ok=yes ;;
       *) source_ok=no ;;
     esac
     check "tools.lock records the source of $name" "$source_ok" yes
   done
-  for name in ast-grep cargo-llvm-cov; do
+  for name in ast-grep cargo-llvm-cov go-licence-detector; do
     check "$name archive hash comes from the release digest" \
       "$(lock_value "tools.$name" source "$lock")" release-digest
   done
   check 'tools.lock no longer relies on the first download' \
     "$(grep -c 'first download' "$lock")" 0
+  check 'tools.lock has no entry for another platform' \
+    "$(grep -E '= "[0-9a-f]{64}"' "$lock" | grep -cv "^$platform = ")" 0
+  check 'the bare go-licence-detector binary is its own archive' \
+    "$(lock_value tools.go-licence-detector.archive "$platform" "$lock")" \
+    "$(lock_value tools.go-licence-detector.sha256 "$platform" "$lock")"
+  check 'govulncheck is built from its module' \
+    "$(lock_value tools.govulncheck build "$lock")" go-install
+  check 'govulncheck names its module' \
+    "$(lock_value tools.govulncheck module "$lock")" \
+    golang.org/x/vuln/cmd/govulncheck
+  check 'govulncheck is built with the Go version of go.mod' \
+    "$(lock_value tools.govulncheck go "$lock")" \
+    "$(awk '$1 == "go" { print $2 }' "$root/go.mod")"
 fi
 
 runner_root=$tmp/runner-root
@@ -153,9 +167,24 @@ if [[ -n $lock_at && -n $markdown_at ]] && ((lock_at < markdown_at)); then
 fi
 check 'tools-lock runs before markdown in ci' "$order" yes
 
+stubs=$tmp/stubs
+mkdir -p "$stubs" || exit 1
+cat > "$stubs/go" <<'EOF'
+#!/usr/bin/env bash
+[[ $1 == version && $2 == -m ]] || exit 2
+printf '%s: go1.27.5\n\tmod\texample.test/tool\tv%s\t\n' "$3" "$(bash "$3")"
+EOF
+chmod +x "$stubs/go" || exit 1
+PATH=$stubs:$PATH
+
+write_tool() {
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s"\n' "$2" > "$1" || exit 1
+  chmod +x "$1" || exit 1
+}
+
 fixture=$tmp/fixture
 mkdir -p "$fixture" || exit 1
-printf 'a tool binary\n' > "$fixture/rumdl"
+write_tool "$fixture/rumdl" 'rumdl 0.3.10'
 digest=$(hash_of "$fixture/rumdl")
 fixture_lock=$fixture/tools.lock
 cat > "$fixture_lock" <<EOF
@@ -166,9 +195,6 @@ version = "0.3.10"
 
 [tools.rumdl.sha256]
 x86_64-unknown-linux-gnu = "$digest"
-aarch64-unknown-linux-gnu = "$digest"
-x86_64-apple-darwin = "$digest"
-aarch64-apple-darwin = "$digest"
 EOF
 
 run_bootstrap() {
@@ -184,7 +210,19 @@ check 'a matching binary passes bootstrap' "$?" 0
 assert_contains 'bootstrap names the verified tool' \
   "$(cat "$tmp/good.log")" 'rumdl 0.3.10 verified'
 
-printf 'tampered\n' >> "$fixture/rumdl"
+for changed in 0.3.11 0.3.1 10.3.10; do
+  sed "s/^version = \"0.3.10\"/version = \"$changed\"/" "$fixture_lock" \
+    > "$fixture/changed-version.lock"
+  run_bootstrap "$tmp/version.log" \
+    --lock "$fixture/changed-version.lock" --platform "$platform" \
+    --tool rumdl --binary "$fixture/rumdl"
+  rc=$?
+  check_failure "a lock version changed to $changed fails" "$rc"
+  assert_contains "the $changed mismatch names the tool" \
+    "$(cat "$tmp/version.log")" "version mismatch for rumdl"
+done
+
+printf 'true\n' >> "$fixture/rumdl"
 run_bootstrap "$tmp/tampered.log" \
   --lock "$fixture_lock" --platform x86_64-unknown-linux-gnu \
   --tool rumdl --binary "$fixture/rumdl"
@@ -212,34 +250,24 @@ check_failure 'a missing lock file fails bootstrap' "$rc"
 assert_contains 'missing lock file is reported' \
   "$(cat "$tmp/missing-lock.log")" 'missing tools.lock'
 
-# All-tool mode: one fixture binary per locked tool, one shared hash.
 all_bin=$tmp/all-tools-bin
 mkdir -p "$all_bin" || exit 1
-printf 'a locked tool binary\n' > "$tmp/all-binary"
-all_digest=$(hash_of "$tmp/all-binary")
-for tool in "${tools[@]}"; do
-  cp "$tmp/all-binary" "$all_bin/$tool" || exit 1
-done
 all_lock=$tmp/all-tools.lock
 {
   printf 'version = 1\n'
   for i in "${!tools[@]}"; do
     name=${tools[$i]}
+    write_tool "$all_bin/$name" "${versions[$i]}"
     printf '\n[tools.%s]\nversion = "%s"\n' "$name" "${versions[$i]}"
-    printf '\n[tools.%s.sha256]\n' "$name"
-    for platform in "${platforms[@]}"; do
-      if [[ $name == cargo-deny && $platform == x86_64-apple-darwin ]]; then
-        continue
-      fi
-      printf '%s = "%s"\n' "$platform" "$all_digest"
-    done
+    printf '\n[tools.%s.sha256]\n%s = "%s"\n' \
+      "$name" "$platform" "$(hash_of "$all_bin/$name")"
   done
 } > "$all_lock"
 
 run_all() {
-  local log=$1 platform=${2:-x86_64-unknown-linux-gnu}
+  local log=$1 on=${2:-$platform}
   TOOLS_BIN="$all_bin" PROJECT_ROOT="$fixture" bash "$step" \
-    --lock "$all_lock" --platform "$platform" > "$log" 2>&1
+    --lock "$all_lock" --platform "$on" > "$log" 2>&1
 }
 
 run_all "$tmp/all-good.log"
@@ -251,19 +279,34 @@ for i in "${!tools[@]}"; do
     "${tools[$i]} ${versions[$i]} verified"
 done
 
-printf 'tampered\n' >> "$all_bin/trivy"
+for i in "${!tools[@]}"; do
+  name=${tools[$i]}
+  awk -v section="[tools.$name]" '
+    $0 == section { inside = 1; print; next }
+    /^\[/ { inside = 0 }
+    inside && $1 == "version" { print "version = \"99.0.0\""; next }
+    { print }
+  ' "$all_lock" > "$tmp/one-changed.lock"
+  TOOLS_BIN="$all_bin" PROJECT_ROOT="$fixture" bash "$step" \
+    --lock "$tmp/one-changed.lock" --platform "$platform" \
+    > "$tmp/one-changed.log" 2>&1
+  assert_contains "a changed $name version is caught" \
+    "$(cat "$tmp/one-changed.log")" "version mismatch for $name"
+done
+
+printf 'true\n' >> "$all_bin/trivy"
 run_all "$tmp/all-tampered.log"
 rc=$?
 check_failure 'a tampered locked tool fails the run' "$rc"
 assert_contains 'the tampered tool is named' \
   "$(cat "$tmp/all-tampered.log")" 'sha256 mismatch for trivy'
 
-cp "$tmp/all-binary" "$all_bin/trivy" || exit 1
+write_tool "$all_bin/trivy" 0.76.2
 run_all "$tmp/all-intel-mac.log" x86_64-apple-darwin
 rc=$?
 check_failure 'a missing platform hash fails the run' "$rc"
 assert_contains 'the missing tool hash is named' \
-  "$(cat "$tmp/all-intel-mac.log")" 'no sha256 for cargo-deny'
+  "$(cat "$tmp/all-intel-mac.log")" 'no sha256 for rumdl'
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]

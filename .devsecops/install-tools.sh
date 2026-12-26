@@ -73,13 +73,17 @@ repo_for() {
     cargo-deny) printf 'EmbarkStudios/cargo-deny' ;;
     cargo-llvm-cov) printf 'taiki-e/cargo-llvm-cov' ;;
     cargo-cyclonedx) printf 'CycloneDX/cyclonedx-rust-cargo' ;;
+    golangci-lint) printf 'golangci/golangci-lint' ;;
+    cyclonedx-gomod) printf 'CycloneDX/cyclonedx-gomod' ;;
+    go-licence-detector) printf 'elastic/go-licence-detector' ;;
     *) fail "unknown tool '$1'" ;;
   esac
 }
 
 tag_for() {
   case $1 in
-    rumdl | gitleaks | trivy | cargo-llvm-cov) printf 'v%s' "$2" ;;
+    rumdl | gitleaks | trivy | cargo-llvm-cov | golangci-lint | \
+      cyclonedx-gomod | go-licence-detector) printf 'v%s' "$2" ;;
     ast-grep | cargo-deny) printf '%s' "$2" ;;
     cargo-cyclonedx) printf 'cargo-cyclonedx-%s' "$2" ;;
     *) fail "unknown tool '$1'" ;;
@@ -130,6 +134,15 @@ asset_for() {
     cargo-cyclonedx)
       printf 'cargo-cyclonedx-%s.tar.xz' "$platform"
       ;;
+    golangci-lint)
+      printf 'golangci-lint-%s-linux-amd64.tar.gz' "$version"
+      ;;
+    cyclonedx-gomod)
+      printf 'cyclonedx-gomod_%s_linux_amd64.tar.gz' "$version"
+      ;;
+    go-licence-detector)
+      printf 'go-licence-detector'
+      ;;
     *)
       fail "unknown tool '$tool'"
       ;;
@@ -140,6 +153,10 @@ extract_binary() {
   local tool=$1 archive=$2 dir=$3 binary
   mkdir -p "$dir" || fail "cannot create $dir"
   case $archive in
+    */"$tool")
+      printf '%s\n' "$archive"
+      return
+      ;;
     *.zip) unzip -oq "$archive" -d "$dir" || fail "cannot unzip $archive" ;;
     *.tar.gz) tar -xzf "$archive" -C "$dir" || fail "cannot untar $archive" ;;
     *.tar.xz) tar -xJf "$archive" -C "$dir" || fail "cannot untar $archive" ;;
@@ -148,6 +165,47 @@ extract_binary() {
   binary=$(find "$dir" -type f -name "$tool" -print | head -n 1)
   [[ -n $binary ]] || fail "no $tool binary in $archive"
   printf '%s\n' "$binary"
+}
+
+# Every variable that changes the compiler or linker output is reset, so the
+# hash of the built binary does not depend on the machine.
+build_binary() {
+  local tool=$1 version=$2 dir=$3 module go_version modcache
+  module=$(lock_value "$lock" "$tool" module)
+  go_version=$(lock_value "$lock" "$tool" go)
+  [[ -n $module && -n $go_version ]] ||
+    fail "tools.lock has no module or go version for $tool"
+  command -v go >/dev/null 2>&1 || fail "go is needed to build $tool"
+  modcache=$(go env GOMODCACHE) || fail 'cannot read GOMODCACHE'
+  env -u GOBIN GOENV=off GOFLAGS= GOEXPERIMENT= GOFIPS140=off \
+    GOAMD64=v1 GOTOOLCHAIN="go$go_version" CGO_ENABLED=0 \
+    GOOS=linux GOARCH=amd64 GOPATH="$dir" GOMODCACHE="$modcache" \
+    go install -trimpath "$module@v$version" >&2 ||
+    fail "go install failed for $tool $version"
+  [[ -f $dir/bin/$tool ]] || fail "go install produced no $tool binary"
+  printf '%s\n' "$dir/bin/$tool"
+}
+
+download_binary() {
+  local tool=$1 version=$2 asset archive expected actual url
+  expected=$(lock_value "$lock" "$tool.archive" "$platform")
+  [[ -n $expected ]] || fail "no archive sha256 for $tool on $platform"
+
+  asset=$(asset_for "$tool" "$version" "$platform")
+  archive=$tmp/$asset
+  if [[ -n $archive_dir && -f $archive_dir/$asset ]]; then
+    cp "$archive_dir/$asset" "$archive" || fail "cannot copy $asset"
+  else
+    url="https://github.com/$(repo_for "$tool")/releases/download"
+    url="$url/$(tag_for "$tool" "$version")/$asset"
+    curl -fsSL "$url" -o "$archive" || fail "download failed: $url"
+  fi
+
+  actual=$(hash_file "$archive")
+  [[ $actual == "$expected" ]] ||
+    fail "archive sha256 mismatch for $tool on $platform (expected $expected, got $actual)"
+
+  extract_binary "$tool" "$archive" "$tmp/extract-$tool"
 }
 
 [[ -f $lock ]] || fail "missing tools.lock: $lock"
@@ -163,24 +221,11 @@ while IFS= read -r name; do
   [[ -n $version ]] || fail "tools.lock has no version for $name"
   expected=$(lock_value "$lock" "$name.sha256" "$platform")
   [[ -n $expected ]] || fail "no sha256 for $name on $platform"
-  expected_archive=$(lock_value "$lock" "$name.archive" "$platform")
-  [[ -n $expected_archive ]] || fail "no archive sha256 for $name on $platform"
-
-  asset=$(asset_for "$name" "$version" "$platform")
-  archive=$tmp/$asset
-  if [[ -n $archive_dir && -f $archive_dir/$asset ]]; then
-    cp "$archive_dir/$asset" "$archive" || fail "cannot copy $asset"
+  if [[ $(lock_value "$lock" "$name" build) == go-install ]]; then
+    binary=$(build_binary "$name" "$version" "$tmp/build-$name") || exit 1
   else
-    url="https://github.com/$(repo_for "$name")/releases/download"
-    url="$url/$(tag_for "$name" "$version")/$asset"
-    curl -fsSL "$url" -o "$archive" || fail "download failed: $url"
+    binary=$(download_binary "$name" "$version") || exit 1
   fi
-
-  actual=$(hash_file "$archive")
-  [[ $actual == "$expected_archive" ]] ||
-    fail "archive sha256 mismatch for $name on $platform (expected $expected_archive, got $actual)"
-
-  binary=$(extract_binary "$name" "$archive" "$tmp/extract-$name")
   actual=$(hash_file "$binary")
   [[ $actual == "$expected" ]] ||
     fail "binary sha256 mismatch for $name on $platform (expected $expected, got $actual)"

@@ -78,8 +78,22 @@ hash_file() {
   fi
 }
 
+reported_version() {
+  local name=$1 path=$2
+  case $name in
+    rumdl | gitleaks | golangci-lint | cyclonedx-gomod) "$path" version ;;
+    ast-grep | trivy | cargo-deny) "$path" --version ;;
+    cargo-llvm-cov) "$path" llvm-cov --version ;;
+    cargo-cyclonedx) "$path" cyclonedx --version ;;
+    govulncheck | go-licence-detector)
+      go version -m "$path" | awk '$1 == "mod" { print $3 }'
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 verify_tool() {
-  local name=$1 path=$2 version expected actual
+  local name=$1 path=$2 version expected actual reported
   version=$(lock_value "$lock" "$name" version)
   [[ -n $version ]] || fail "tools.lock has no version for $name"
   expected=$(lock_value "$lock" "$name.sha256" "$platform")
@@ -92,6 +106,10 @@ verify_tool() {
   actual=$(hash_file "$path")
   [[ $actual == "$expected" ]] ||
     fail "sha256 mismatch for $name on $platform (expected $expected, got $actual)"
+  reported=$(reported_version "$name" "$path" 2>/dev/null) ||
+    fail "cannot read the version of $name"
+  grep -Eq "(^|[^0-9.])v?${version//./\\.}([^0-9.]|\$)" <<<"$reported" ||
+    fail "version mismatch for $name: tools.lock says $version"
   printf 'tools-lock: %s %s verified for %s\n' "$name" "$version" "$platform"
 }
 
