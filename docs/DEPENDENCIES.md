@@ -57,7 +57,7 @@ means new hashes in a reviewed change to a protected file.
 - **Maintenance cost**: a bump updates the lock hashes and the rule names the
   secret self-test expects.
 - **Reason**: issue #10 asks for a secret scan and ER-009 forbids secrets in
-  commits. No ADR or issue records the choice of gitleaks.
+  commits. ADR-008 keeps gitleaks.
 
 ### trivy
 
@@ -67,8 +67,8 @@ means new hashes in a reviewed change to a protected file.
   a scanner provides.
 - **Maintenance cost**: a bump updates the lock hashes; the step runs in `ci`
   only.
-- **Reason**: issue #10 asks for a dependency vulnerability step. No ADR or
-  issue records the choice of Trivy.
+- **Reason**: issue #10 asks for a dependency vulnerability step. ADR-008
+  rejects Trivy in favor of govulncheck; issue #198 removes it from the lock.
 
 ### cargo-deny
 
@@ -77,8 +77,8 @@ means new hashes in a reviewed change to a protected file.
   sources.
 - **Maintenance cost**: no `x86_64-apple-darwin` asset exists in the pinned
   release, as `tools.lock` notes.
-- **Reason**: issue #8, and `docs/SPEC.md` section 4, which lists `cargo-deny`
-  among the rules enforced on plinth itself.
+- **Reason**: issue #8. ADR-008 replaces it with go-licence-detector for the
+  license check; issues #195 and #198 remove it.
 
 ### cargo-llvm-cov
 
@@ -87,8 +87,8 @@ means new hashes in a reviewed change to a protected file.
 - **Maintenance cost**: it depends on the LLVM tools of the pinned toolchain,
   so a toolchain bump can need a new version.
 - **Reason**: issue #9 asks for the 100% line gate, and the Coverage note of
-  ADR-004 names the `cargo llvm-cov` command the step runs. No ADR or issue
-  records the choice of the tool.
+  ADR-004 names the `cargo llvm-cov` command the step runs. ADR-008 replaces
+  it with the Go toolchain; issues #195 and #198 remove it.
 
 ### cargo-cyclonedx
 
@@ -96,5 +96,5 @@ means new hashes in a reviewed change to a protected file.
 - **Why not the standard library**: Cargo does not produce an SBOM.
 - **Maintenance cost**: a bump updates the lock hashes; the SBOM self-test
   checks the output.
-- **Reason**: issue #10 asks for an SBOM. No ADR or issue records the choice
-  of cargo-cyclonedx.
+- **Reason**: issue #10 asks for an SBOM. ADR-008 replaces cargo-cyclonedx
+  with cyclonedx-gomod; issues #195 and #198 remove it.
