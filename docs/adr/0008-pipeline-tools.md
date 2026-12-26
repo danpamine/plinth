@@ -24,8 +24,7 @@ to pin than one that has to be built from source.
 
 Versions, dates and sizes are observations of 2026-12-26, not pins. The
 issue #198 reads them again and writes the lock. "Fixture" below is a
-throwaway
-Go module, outside the repository, with a known vulnerable
+throwaway Go module, outside the repository, with a known vulnerable
 `golang.org/x/text` v0.3.7 that the code calls, MPL-2.0 modules, an
 LGPL-3.0 module used only by a test, and a package with no test. It was
 run with Go 1.27.5 on Linux x86_64.
@@ -114,6 +113,10 @@ migration `go.mod` is the only dependency manifest, and a second scanner
 adds a pin and a larger download for the same module list. The follow-up
 issues are #171, which replaces the step, and #198, which removes `trivy`
 from the lock.
+
+This differs from Vacant's ADR-003, and the reason is what each project
+ships. Vacant keeps `trivy` because it scans a container image built from
+its Dockerfile. plinth ships a binary and no image.
 
 ### Consequences
 
@@ -237,9 +240,8 @@ allow list of `deny.toml`: Apache-2.0, MIT, BSD-3-Clause, ISC and
 Unicode-3.0. It has a release binary, runs offline, takes an allow list
 and covers test dependencies, as `cargo-deny` did.
 
-No existing issue adds this step. It needs a new one, in v0.0.4, before
-issue #195 removes the Rust workspace. The step runs in `pre-push` and
-`ci`, and must:
+The follow-up issue #246 adds this step, before issue #195 removes the
+Rust workspace. The step runs in `pre-push` and `ci`, and must:
 
 - run `go mod download all` first and fail if it fails;
 - fail when a module other than the main one has no directory;
@@ -297,7 +299,7 @@ projects. Proposed wording for R-023, for the owner to accept or not:
 > **Requirement:** plinth itself requires 100% statement coverage, with no
 > exclusion annotations.
 
-This ADR changes neither file.
+The owner changes R-023 in issue #247.
 
 ## Sources
 
