@@ -14,7 +14,16 @@ if [ ! -f "$guard" ]; then
 fi
 
 cd "$root" || exit 1
-base=$(git rev-parse --verify --quiet HEAD^) || exit 0
-[ -n "$base" ] || exit 0
-GUARD_BASE="$base" PROJECT_ROOT="$root" bash "$guard"
+if ! base=$(git rev-parse --verify --quiet HEAD^); then
+  # A root commit has no parent. The guard needs a commit as its base, so
+  # wrap the empty tree in one.
+  tree=$(git mktree </dev/null) || exit 0
+  base=$(git commit-tree -m 'empty base' "$tree") || exit 0
+fi
+if ! GUARD_BASE="$base" PROJECT_ROOT="$root" bash "$guard"; then
+  commit=$(git rev-parse --short HEAD)
+  printf '[FAIL] post-commit: commit %s failed the guard\n' "$commit" >&2
+  printf 'post-commit: fix: do not rewrite history; send the protected %s\n' \
+    'paths as a proposal for the owner to commit signed' >&2
+fi
 exit 0
