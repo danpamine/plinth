@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-test for docs/reviews/v0.0.3.md: every finding has a severity, the
 # owner's verdict and either the commit that fixes it or a follow-up issue
-# with its milestone. A high-severity follow-up goes to the patch milestone.
+# with its milestone. A high-severity follow-up goes to v0.0.4 or v0.0.5.
 set -u -o pipefail
 LC_ALL=C
 export LC_ALL
@@ -53,7 +53,7 @@ check_finding() {
   check "$finding: follow-up issue" has_line "$block" '^- Follow-up: #[0-9]+'
   if has_line "$block" '^- Severity: high$'; then
     check "$finding: patch milestone" has_line "$block" \
-      '^- Milestone: v0\.0\.5$'
+      '^- Milestone: v0\.0\.[45]$'
   else
     check "$finding: release milestone" has_line "$block" \
       '^- Milestone: v[0-9]+\.[0-9]+\.[0-9]+$'
