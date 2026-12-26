@@ -17,3 +17,32 @@ allows = ["plinth-domain"]
 name = "plinth-cli"
 path = "crates/cli"
 allows = ["plinth-app"]
+
+# Allowed imports of the Go packages, from ADR-010. `dir` is relative to the
+# module root. Beyond the standard library, a package imports only what
+# `imports` lists; its test files may also import `test_imports` and itself.
+# Every package must appear here. `architecture_test.go` enforces this.
+
+[[go_package]]
+dir = "cmd/plinth"
+imports = ["internal/adapters"]
+test_imports = ["internal/testkit"]
+
+[[go_package]]
+dir = "internal/domain"
+imports = []
+test_imports = ["internal/testkit"]
+
+[[go_package]]
+dir = "internal/app"
+imports = ["internal/domain"]
+test_imports = ["internal/testkit"]
+
+[[go_package]]
+dir = "internal/adapters"
+imports = ["internal/app"]
+test_imports = ["internal/testkit"]
+
+[[go_package]]
+dir = "internal/testkit"
+imports = []
