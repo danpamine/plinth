@@ -18,11 +18,11 @@ conflict instead of guessing.
 
 ## Responsibilities
 
-- Audit the workspace against ADR-001 and the dependency rule
-  `plinth-cli` -> `plinth-app` -> `plinth-domain`.
-- Check that `plinth-domain` has no I/O, clock, or file system access.
-- Check that use cases and ports live in `plinth-app` and adapters in
-  `plinth-cli`.
+- Audit the module against ADR-010 and the dependency rule `cmd/plinth` ->
+  `internal/adapters` -> `internal/app` -> `internal/domain`.
+- Check that `internal/domain` has no I/O, clock, or file system access.
+- Check that use cases and ports live in `internal/app` and adapters in
+  `internal/adapters`.
 - Check that architecture rules are enforced by tests.
 - Report each violation with its file and line, its severity, and the
   smallest fix.
