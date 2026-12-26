@@ -1,6 +1,6 @@
 # 0011 - Template engine and pack embedding in Go
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-002, R-003, R-017, section 4, section 5 and
