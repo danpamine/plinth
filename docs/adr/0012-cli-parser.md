@@ -17,6 +17,11 @@ made again. The spec fixes these commands:
 - `plinth update --check` (R-006).
 - `plinth update` (R-007, later).
 
+Two commands sit outside `new` and `update`: a top-level `plinth --help` and
+`plinth --version` (issue #166). The adapter handles them before the dispatch
+on the first argument, and `flag` needs no extra code for them beyond that
+check.
+
 The parser must take a name before or after the flags, take flags with
 values, and print generated help. It lives in `internal/adapters`.
 
@@ -138,6 +143,11 @@ rest. Either change is a new ADR.
   change.
 - `internal/adapters` gets the command dispatch, the parse loop, the usage
   text and the error messages, with 100% line coverage.
+- The adapter builds each `FlagSet` with `ContinueOnError` and returns the
+  exit code to `main`, because `ExitOnError` calls `os.Exit` and would break
+  tests and the 100% coverage. The exit code for a usage error is left to the
+  issue that implements `plinth new`; the spec fixes only 0 on success and
+  non-zero on failure.
 - The adapter must stop parsing flags after `--`, reject a wrong number of
   positionals, reject a flag value that starts with `-`, and treat a request
   for help as success. Tests cover each case. A path that starts with `-` is
