@@ -59,6 +59,18 @@ assert_contains 'item: spec first (ER-001)' "$text" \
 assert_contains 'item: protected files (ER-007)' "$text" \
   '- [ ] No protected file was committed by the agent (ER-007)'
 
+# What an outside contributor needs to know. The text is joined into one line,
+# so a sentence may wrap anywhere.
+flat=${text//$'\n'/ }
+assert_contains 'outside contributors: who they are' "$flat" \
+  'An outside contributor takes an issue'
+assert_contains 'outside contributors: help wanted label' "$flat" \
+  '`help wanted`'
+assert_contains 'outside contributors: good first issue label' "$flat" \
+  '`good first issue`'
+assert_contains 'outside contributors: claim in a comment' "$flat" \
+  'after claiming it in a comment'
+
 # The checks must fail on a template that lacks a part. The nested run sets
 # PR_TEMPLATE, so it does not repeat this block.
 if [[ -z ${PR_TEMPLATE:-} ]]; then

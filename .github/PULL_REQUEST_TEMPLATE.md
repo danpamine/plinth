@@ -2,6 +2,9 @@
 
 ## Linked issue
 
+<!-- The issue this pull request closes. An outside contributor takes an issue
+labeled `help wanted` or `good first issue`, after claiming it in a comment. -->
+
 Closes #
 
 ## What changed
