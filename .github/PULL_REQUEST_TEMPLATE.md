@@ -2,6 +2,9 @@
 
 ## Linked issue
 
+<!-- The issue this pull request closes. An outside contributor takes an issue
+labeled `help wanted` or `good first issue`, after claiming it in a comment. -->
+
 Closes #
 
 ## What changed
@@ -11,6 +14,13 @@ Closes #
 ## How it was verified
 
 <!-- Tests added or run, and the output of the `pre-push` pipeline. -->
+
+## Protected files
+
+<!-- A protected file in this pull request is a proposal: the owner reviews it
+and commits it signed (ER-007). Do not commit it: put the proposed diff here.
+The list is in `AGENTS.md` under "Protected files". Leave this section empty
+when no protected file changes. -->
 
 ## Co-authors
 
