@@ -1,0 +1,192 @@
+# Repository settings
+
+Runbook for the settings that protect `main` and the rest of the
+`danpamine/plinth` repository (R-032 in `docs/SPEC.md`). Use it to audit
+them and to rebuild them. Changing a setting needs the admin permission of
+the owner.
+
+The expected values are the live values read on 2026-12-26.
+
+## Before you start
+
+Use the GitHub CLI (`gh`), authenticated with an account that has admin
+access: GitHub hides some of these fields from other accounts. Run the
+commands from the root of the repository, in `bash` or `zsh`. Comparing the
+ruleset also needs `jq`.
+
+```bash
+repo=danpamine/plinth
+id=$(gh api "repos/$repo/rulesets" \
+  --jq '.[] | select(.name == "main") | .id')
+```
+
+## Ruleset of `main`
+
+The ruleset is a branch ruleset named `main`.
+
+### Active on the default branch, with no bypass
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq '[.enforcement, .conditions.ref_name.include, .bypass_actors]'
+```
+
+Expected: `["active",["~DEFAULT_BRANCH"],[]]`
+
+### Deletions are restricted
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq 'any(.rules[]; .type == "deletion")'
+```
+
+Expected: `true`
+
+### Force pushes are blocked
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq 'any(.rules[]; .type == "non_fast_forward")'
+```
+
+Expected: `true`
+
+### A pull request is required
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq 'any(.rules[]; .type == "pull_request")'
+```
+
+Expected: `true`
+
+The number of required approvals is 0.
+
+### Merge commits only
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq '.rules[] | select(.type == "pull_request")
+    | .parameters.allowed_merge_methods'
+```
+
+Expected: `["merge"]`
+
+### Required status checks
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq '.rules[] | select(.type == "required_status_checks")
+    | .parameters | [.strict_required_status_checks_policy,
+    [.required_status_checks[].context]]'
+```
+
+Expected: `[true,["build-test (ubuntu-latest)","ci-linux"]]`
+
+The first value means that a branch must be up to date with `main` before
+it merges.
+
+The names are those of jobs in `.github/workflows/ci.yml`. A pull request
+that renames a CI job must change the required checks of the ruleset in the
+same pull request: it updates `protect-main.ruleset.json` and this section,
+and the owner changes the live ruleset. A required check that no job
+reports blocks every merge.
+
+## The ruleset file
+
+`protect-main.ruleset.json`, next to this runbook, is the live ruleset
+exported with `gh api`, without its ids and its read-only fields. The
+`integration_id` of each check stays: it is the app that must report the
+check.
+
+Compare the file with the live ruleset:
+
+```bash
+diff \
+  <(gh api "repos/$repo/rulesets/$id" \
+    | jq -S 'del(.id, .node_id, .source, .source_type, .created_at,
+        .updated_at, ._links, .current_user_can_bypass)') \
+  <(jq -S . docs/runbooks/protect-main.ruleset.json)
+```
+
+Expected: no output and exit status 0.
+
+To rebuild a ruleset that no longer exists, the owner creates it from the
+file:
+
+```bash
+gh api -X POST "repos/$repo/rulesets" \
+  --input docs/runbooks/protect-main.ruleset.json
+```
+
+## Repository
+
+### Secret scanning
+
+```bash
+gh api "repos/$repo" \
+  --jq '.security_and_analysis.secret_scanning.status'
+```
+
+Expected: `enabled`
+
+### Push protection
+
+```bash
+gh api "repos/$repo" \
+  --jq '.security_and_analysis.secret_scanning_push_protection.status'
+```
+
+Expected: `enabled`
+
+### Dependabot security updates
+
+```bash
+gh api "repos/$repo" \
+  --jq '.security_and_analysis.dependabot_security_updates.status'
+```
+
+Expected: `disabled`
+
+### Private vulnerability reporting
+
+`SECURITY.md` sends reporters to this form.
+
+```bash
+gh api "repos/$repo/private-vulnerability-reporting" --jq '.enabled'
+```
+
+Expected: `true`
+
+### Wiki
+
+```bash
+gh api "repos/$repo" --jq '.has_wiki'
+```
+
+Expected: `true`
+
+### Default branch
+
+```bash
+gh api "repos/$repo" --jq '.default_branch'
+```
+
+Expected: `main`
+
+## No code of conduct
+
+The repository has no `CODE_OF_CONDUCT.md` on purpose. A code of conduct
+needs a report channel, a report channel needs a contact address, and the
+owner will not publish one. The community profile therefore stays below
+100%.
+
+```bash
+gh api "repos/$repo/community/profile" \
+  --jq '[.files.code_of_conduct == null, .health_percentage < 100]'
+```
+
+Expected: `[true,true]`
+
+The profile also reports no issue template, because the repository has none
+yet.
