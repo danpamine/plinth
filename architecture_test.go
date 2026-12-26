@@ -1,8 +1,10 @@
 package plinth_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -82,8 +84,7 @@ func readTable(text string) (map[string]rule, error) {
 	return rules, nil
 }
 
-func goList(root string, args ...string) (string, error) {
-	command := exec.Command("go", append([]string{"list"}, args...)...)
+func goList(root string, command *exec.Cmd) (string, error) {
 	command.Dir = root
 	command.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64",
 		"GOWORK=off", "GOFLAGS=", "GOPROXY=off", "GOTOOLCHAIN=local")
@@ -97,7 +98,8 @@ func goList(root string, args ...string) (string, error) {
 }
 
 func listPackages(root string) ([]listedPackage, error) {
-	output, err := goList(root, "-e", "-json", "./...")
+	output, err := goList(root, exec.CommandContext(context.Background(),
+		"go", "list", "-e", "-json", "./..."))
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +108,7 @@ func listPackages(root string) ([]listedPackage, error) {
 	for decoder.More() {
 		var found listedPackage
 		if err := decoder.Decode(&found); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("decode the go list output: %w", err)
 		}
 		packages = append(packages, found)
 	}
@@ -114,15 +116,16 @@ func listPackages(root string) ([]listedPackage, error) {
 }
 
 func check(root string) error {
-	text, err := os.ReadFile(filepath.Join(root, tableFile))
+	text, err := fs.ReadFile(os.DirFS(root), tableFile)
 	if err != nil {
-		return err
+		return fmt.Errorf("read the dependency table: %w", err)
 	}
 	rules, err := readTable(string(text))
 	if err != nil {
 		return err
 	}
-	std, err := goList(root, "std")
+	std, err := goList(root,
+		exec.CommandContext(context.Background(), "go", "list", "std"))
 	if err != nil {
 		return err
 	}
