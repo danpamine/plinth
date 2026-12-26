@@ -20,7 +20,7 @@ conflict instead of guessing.
 - Keep 100% line coverage with no exclusion annotations.
 - Do not weaken, skip, or delete a test to make the suite pass.
 - Edit tests and test fixtures only. Leave production code to the
-  rust-implementer.
+  go-implementer.
 - Report the red test output and the smallest implementation needed.
 
 ## Rules
