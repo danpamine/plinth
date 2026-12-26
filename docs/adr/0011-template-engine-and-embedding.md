@@ -72,8 +72,8 @@ R-003 and to fail on an unknown placeholder:
 
 Every third-party option adds a tool to run around the build, and those
 that generate Go code add files that can drift from the pack tree.
-`embed` reads the tree at compile time and exposes it as an `fs.FS`, the same interface
-that `os.DirFS` gives for `--packs-dir`.
+`embed` reads the tree at compile time and exposes it as an `fs.FS`, the
+same interface that `os.DirFS` gives for `--packs-dir`.
 
 ## What `embed` does to a pack tree
 
