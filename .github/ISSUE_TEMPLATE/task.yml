@@ -1,0 +1,83 @@
+name: Task
+description: A planned unit of work, 4 hours or less, ready to be picked up.
+labels: ["type: task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A task is ready only when every field is filled and "Open questions"
+        is "None". One issue ends in one pull request.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences. What changes?
+    validations:
+      required: true
+  - type: textarea
+    id: audience
+    attributes:
+      label: Audience
+      description: Open to contributors, or maintainers only?
+    validations:
+      required: true
+  - type: textarea
+    id: project-rules
+    attributes:
+      label: Project rules
+      description: The engineering rules of AGENTS.md that apply, by id.
+    validations:
+      required: true
+  - type: textarea
+    id: spec-reference
+    attributes:
+      label: Spec reference
+      description: The parts of docs/SPEC.md and the requirement ids.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: A checklist of Given and then lines that a test can check.
+      value: "- [ ] Given ..., then ..."
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What must not be done here.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification
+      description: The tests to write first and how to check the result.
+    validations:
+      required: true
+  - type: textarea
+    id: definition-of-done
+    attributes:
+      label: Definition of done
+      value: |
+        - [ ] Acceptance criteria verified
+        - [ ] `pre-push` pipeline passes
+        - [ ] Atomic conventional commits pushed at the end of the task
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: The issues that must close first, or None.
+    validations:
+      required: true
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open questions
+      description: Write None when the issue is ready.
+    validations:
+      required: true
