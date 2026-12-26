@@ -10,6 +10,7 @@
     { "action": "edit", "resource": ".devsecops/*", "effect": "ask" },
     { "action": "edit", "resource": "hooks/*", "effect": "ask" },
     { "action": "edit", "resource": "config/*", "effect": "ask" },
+    { "action": "edit", "resource": ".golangci.yml", "effect": "ask" },
     { "action": "edit", "resource": ".github/*", "effect": "ask" },
     { "action": "edit", "resource": "allowed_signers", "effect": "ask" },
     { "action": "edit", "resource": "rust-toolchain.toml", "effect": "ask" },

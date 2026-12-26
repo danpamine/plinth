@@ -84,6 +84,7 @@ protected=(
   .devsecops/
   hooks/
   config/
+  .golangci.yml
   .github/
   allowed_signers
   rust-toolchain.toml
