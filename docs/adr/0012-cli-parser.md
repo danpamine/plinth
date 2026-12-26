@@ -1,6 +1,6 @@
 # 0012 - Command-line parser in Go
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 - Deciders: danpamine
 - Spec: docs/SPEC.md R-001, R-002, R-006, R-007, sections 4, 5 and 7 (Q7)
