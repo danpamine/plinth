@@ -25,9 +25,10 @@ crate.
 
 ## Tools
 
-Every tool in `.devsecops/tools.lock`. Each is pinned there with a version, an
-archive sha256 and a binary sha256 per platform (issue #97), so a version bump
-means new hashes in a reviewed change to a protected file.
+Every tool in `.devsecops/tools.lock`. Each is pinned there for Linux x86_64
+with a version, an archive sha256 and a binary sha256 (issue #97), so a version
+bump means new hashes in a reviewed change to a protected file. A tool built
+from its module has no archive and pins the binary only (ADR-008).
 
 ### rumdl
 
@@ -68,17 +69,17 @@ means new hashes in a reviewed change to a protected file.
 - **Maintenance cost**: a bump updates the lock hashes; the step runs in `ci`
   only.
 - **Reason**: issue #10 asks for a dependency vulnerability step. ADR-008
-  rejects Trivy in favor of govulncheck; issue #198 removes it from the lock.
+  rejects Trivy in favor of govulncheck; issue #195 removes it from the lock.
 
 ### cargo-deny
 
 - **Solves**: enforces `deny.toml` in the `rust-deny` step.
 - **Why not the standard library**: Cargo does not check licenses, bans or
   sources.
-- **Maintenance cost**: no `x86_64-apple-darwin` asset exists in the pinned
-  release, as `tools.lock` notes.
+- **Maintenance cost**: a bump updates the lock hashes; the publisher ships
+  musl binaries for Linux, as `tools.lock` notes.
 - **Reason**: issue #8. ADR-008 replaces it with go-licence-detector for the
-  license check; issues #195 and #198 remove it.
+  license check; issue #195 removes it.
 
 ### cargo-llvm-cov
 
@@ -88,7 +89,7 @@ means new hashes in a reviewed change to a protected file.
   so a toolchain bump can need a new version.
 - **Reason**: issue #9 asks for the 100% line gate, and the Coverage note of
   ADR-004 names the `cargo llvm-cov` command the step runs. ADR-008 replaces
-  it with the Go toolchain; issues #195 and #198 remove it.
+  it with the Go toolchain; issue #195 removes it.
 
 ### cargo-cyclonedx
 
@@ -97,4 +98,38 @@ means new hashes in a reviewed change to a protected file.
 - **Maintenance cost**: a bump updates the lock hashes; the SBOM self-test
   checks the output.
 - **Reason**: issue #10 asks for an SBOM. ADR-008 replaces cargo-cyclonedx
-  with cyclonedx-gomod; issues #195 and #198 remove it.
+  with cyclonedx-gomod; issue #195 removes it.
+
+### golangci-lint
+
+- **Solves**: lints the Go code of plinth.
+- **Why not the standard library**: `go vet` checks far less, and every other
+  linter would need its own tool and pin.
+- **Maintenance cost**: a bump can add findings, so it is reviewed with the code
+  it touches. It is GPL-3.0 and runs only as an external binary (ADR-008).
+- **Reason**: ADR-008 and issue #198.
+
+### cyclonedx-gomod
+
+- **Solves**: writes the CycloneDX SBOM of the Go binary.
+- **Why not the standard library**: Go does not produce an SBOM.
+- **Maintenance cost**: a bump updates the lock hashes.
+- **Reason**: ADR-008 and issue #198.
+
+### go-licence-detector
+
+- **Solves**: checks the licenses of the Go dependencies against an allow list.
+- **Why not the standard library**: Go does not check licenses.
+- **Maintenance cost**: the release publishes no checksum file, so a bump takes
+  the asset digest that GitHub reports. Its step must guard against the cases
+  where it passes without looking (ADR-008).
+- **Reason**: ADR-008 and issue #198.
+
+### govulncheck
+
+- **Solves**: reports the known vulnerabilities that the Go code can reach.
+- **Why not the standard library**: it needs a vulnerability database and call
+  graph analysis, which the toolchain does not ship.
+- **Maintenance cost**: it has no release binary and is built from its module,
+  so a bump of the tool or of the Go toolchain changes the hash (ADR-008).
+- **Reason**: ADR-008 and issue #198.
