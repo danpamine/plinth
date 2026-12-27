@@ -41,6 +41,14 @@
           {
             "context": "ci-linux",
             "integration_id": 15368
+          },
+          {
+            "context": "commit messages",
+            "integration_id": 15368
+          },
+          {
+            "context": "guard",
+            "integration_id": 15368
           }
         ]
       }
