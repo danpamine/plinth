@@ -56,6 +56,8 @@ assert_contains 'workflow runs on pull requests' "$text" 'pull_request'
 assert_not_contains 'workflow has no matrix' "$text" 'matrix:'
 assert_contains 'workflow has a Linux job' "$text" 'ubuntu-latest'
 assert_not_contains 'workflow has no macOS job' "$text" 'macos-latest'
+assert_not_contains 'workflow never opts out of failure' "$text" \
+  'continue-on-error'
 assert_not_contains 'workflow never builds Rust' "$text" 'cargo build'
 assert_not_contains 'workflow never runs Rust tests' "$text" 'cargo test'
 assert_contains 'workflow runs the ci pipeline' "$text" \
@@ -71,7 +73,7 @@ assert_contains 'installer reads tools.lock' "$(cat "$installer")" \
   'tools.lock'
 assert_not_contains 'workflow has no hard-coded tool version' "$text" '0.3.10'
 assert_not_contains 'workflow has no hard-coded Rust version' "$text" '1.99.1'
-assert_not_contains 'workflow never installs Rust with rustup' \
+assert_contains 'workflow installs the pinned toolchain with rustup' \
   "$text" 'rustup install'
 if [[ $text =~ uses:\ actions/setup-go@[0-9a-f]{40} ]]; then
   check 'setup-go is pinned to a full commit SHA' yes yes
