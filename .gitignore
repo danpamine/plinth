@@ -2,10 +2,6 @@
 # root; the SBOM files and the coverage data live inside it.
 /target
 
-# The sbom step writes one plinth-sbom.json per crate and moves them into
-# target/sbom. They stay behind only when the step fails in between.
-plinth-sbom.json
-
 # rumdl writes its lint cache into the project directory.
 .rumdl_cache/
 

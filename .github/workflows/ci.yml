@@ -61,6 +61,11 @@ jobs:
           persist-credentials: false
       - name: Install pinned Rust toolchain
         run: rustup install
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
       - name: Install tools from tools.lock
         run: .devsecops/install-tools.sh
       - name: Run ci pipeline

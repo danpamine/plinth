@@ -239,9 +239,15 @@ fake_lock=$tmp/tools.lock
   done
 } > "$fake_lock"
 
+# govulncheck reads its database from the network, so this run gets a stub.
+offline_bin=$tmp/offline-bin
+mkdir -p "$offline_bin" || exit 1
+printf '#!/usr/bin/env bash\nexit 0\n' > "$offline_bin/govulncheck"
+chmod +x "$offline_bin/govulncheck" || exit 1
+
 output=$(
   cd "$root" || exit 1
-  RUNNER_COLOR=never SELF_TESTS_ROOT="$shell_root" \
+  PATH="$offline_bin:$PATH" RUNNER_COLOR=never SELF_TESTS_ROOT="$shell_root" \
     TOOLS_LOCK="$fake_lock" TOOLS_BIN="$fake_bin" \
     RUMDL="$fake_bin/rumdl" \
     "$root/.devsecops/runner.sh" ci 2>&1
