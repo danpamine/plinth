@@ -238,5 +238,104 @@ for mode in pre-commit pre-push ci; do
   fi
 done
 
+# Go pre-commit and ci behavior without crates/ or .github/workflows/.
+init_go_fixture() {
+  local dir=$1
+  mkdir -p "$dir/.devsecops/lib" "$dir/config/ast-grep/rules" \
+    "$dir/config/ast-grep/tests" || exit 1
+  cp "$root/.devsecops/lib/staged.sh" "$dir/.devsecops/lib/staged.sh" || exit 1
+  cp "$root/config/ast-grep/rules/no-comments.yml" \
+    "$dir/config/ast-grep/rules/" || exit 1
+  cp "$root/config/ast-grep/tests/no-comments-test.yml" \
+    "$dir/config/ast-grep/tests/" || exit 1
+  cat > "$dir/config/ast-grep/sgconfig.yml" <<'EOF'
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: tests
+EOF
+  (
+    cd "$dir" || exit 1
+    git init -q . || exit 1
+    git config user.email test@example.com
+    git config user.name test
+    git add .devsecops config || exit 1
+    git commit -q -m init || exit 1
+  ) || exit 1
+}
+
+run_step_in_mode() {
+  local fixture=$1 mode=$2 log=$3
+  (
+    cd "$fixture" || exit 1
+    PROJECT_ROOT="$fixture" RUNNER_MODE="$mode" \
+      bash "$root/.devsecops/steps/astgrep.sh"
+  ) >"$log" 2>&1
+}
+
+go_comment=$tmp/go-comment
+init_go_fixture "$go_comment"
+mkdir -p "$go_comment/internal/domain" || exit 1
+cat > "$go_comment/internal/domain/sample.go" <<'EOF'
+package domain
+
+// forbidden comment
+func Answer() int { return 42 }
+EOF
+(cd "$go_comment" && git add internal/domain/sample.go)
+run_step_in_mode "$go_comment" pre-commit "$tmp/go-comment.log"
+rc=$?
+check_failure 'staged Go comment fails in pre-commit' "$rc"
+total=$((total + 1))
+if [ "$rc" -ne 10 ]; then
+  printf '[ OK ] staged Go comment is not skipped\n'
+else
+  printf '[FAIL] staged Go comment is not skipped: exited 10\n'
+  failures=$((failures + 1))
+fi
+assert_contains 'staged Go comment names the rule' \
+  "$(cat "$tmp/go-comment.log")" 'no-comments'
+assert_not_contains 'staged Go comment does not print SKIP' \
+  "$(cat "$tmp/go-comment.log")" 'SKIP'
+
+go_markdown=$tmp/go-markdown
+init_go_fixture "$go_markdown"
+printf '# note\n' > "$go_markdown/notes.md"
+(cd "$go_markdown" && git add notes.md)
+run_step_in_mode "$go_markdown" pre-commit "$tmp/go-markdown.log"
+check 'staged Markdown only skips in pre-commit' "$?" '10'
+
+go_ci=$tmp/go-ci
+init_go_fixture "$go_ci"
+mkdir -p "$go_ci/internal/domain" || exit 1
+cat > "$go_ci/internal/domain/sample.go" <<'EOF'
+package domain
+
+func Answer() int { return 42 }
+EOF
+(cd "$go_ci" && git add internal/domain/sample.go)
+run_step_in_mode "$go_ci" ci "$tmp/go-ci.log"
+check 'ci with Go files and no crates passes' "$?" '0'
+assert_not_contains 'ci with Go files does not print nothing to scan' \
+  "$(cat "$tmp/go-ci.log")" 'nothing to scan'
+
+go_ci_violation=$tmp/go-ci-violation
+init_go_fixture "$go_ci_violation"
+mkdir -p "$go_ci_violation/internal/domain" || exit 1
+cat > "$go_ci_violation/internal/domain/sample.go" <<'EOF'
+package domain
+
+// forbidden comment
+func Answer() int { return 42 }
+EOF
+(cd "$go_ci_violation" && git add internal/domain/sample.go)
+run_step_in_mode "$go_ci_violation" ci "$tmp/go-ci-violation.log"
+rc=$?
+check_failure 'ci with Go comment and no crates fails' "$rc"
+assert_contains 'ci Go violation names the rule' \
+  "$(cat "$tmp/go-ci-violation.log")" 'no-comments'
+assert_not_contains 'ci Go violation does not print nothing to scan' \
+  "$(cat "$tmp/go-ci-violation.log")" 'nothing to scan'
+
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
