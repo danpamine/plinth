@@ -1,10 +1,11 @@
 # Dependencies
 
-Registry of the dependencies of plinth, kept for ER-003: a new direct crate or
+Registry of the dependencies of plinth, kept for ER-003: a new direct module or
 tool needs a written reason. The `dependencies` pipeline step compares this
-file with the `Cargo.toml` files and with `.devsecops/tools.lock`.
+file with `go.mod` and with `.devsecops/tools.lock`.
 
-Each entry is a `###` heading with the exact crate or tool name, followed by:
+Each entry is a `###` heading with the exact module path or tool name, followed
+by:
 
 - **Solves**: what the dependency does for plinth.
 - **Why not the standard library**: why the standard library or an existing
@@ -13,15 +14,15 @@ Each entry is a `###` heading with the exact crate or tool name, followed by:
 - **Reason**: the ADR, issue or spec text that introduced it. When no document
   records the choice of the tool itself, the entry says so.
 
-## Rust crates
+## Go modules
 
-Direct dependencies in any crate `Cargo.toml`, including development and build
-dependencies. Workspace members that depend on each other by `path` are not
-third-party crates and have no entry.
+Direct requirements in `go.mod` (excluding `// indirect`) and target modules of
+`replace` directives. Local path replacements are not third-party modules and
+have no entry.
 
-No third-party crate is a direct dependency yet. ADR-002, ADR-003 and ADR-004
-decide the first ones; each adds its entry in the pull request that adds the
-crate.
+No third-party Go module is a direct dependency yet. ADR-011 and ADR-012 chose
+the standard library for template rendering, pack embedding and CLI argument
+parsing; each future module adds its entry in the pull request that adds it.
 
 ## Tools
 

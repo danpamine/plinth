@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Pipeline step: keep docs/DEPENDENCIES.md in line with the dependencies (ER-003).
-# Every direct crate dependency of any Cargo.toml needs a `### name` entry under
-# `## Rust crates`, and every tool of tools.lock one under `## Tools`. An entry
-# whose crate or tool no longer exists fails too. Dependencies on workspace
-# members (`path = ...`) are not third-party and need no entry.
+# Every direct requirement and module replacement target of go.mod needs a
+# `### name` entry under `## Go modules`, and every tool of tools.lock one
+# under `## Tools`. An entry whose module or tool no longer exists fails too.
+# Local path replacements have no version and need no entry.
 set -u -o pipefail
+# shellcheck source=../lib/go.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/go.sh"
+go_setup dependencies
 
 root=${PROJECT_ROOT:?PROJECT_ROOT is not set}
 registry=$root/docs/DEPENDENCIES.md
@@ -26,6 +29,11 @@ failed=0
   exit 1
 }
 
+mod_json=$(go mod edit -json) || {
+  printf 'dependencies: go mod edit -json failed\n' >&2
+  exit 1
+}
+
 # Names of the `###` entries under one `##` section of the registry.
 registry_names() {
   awk -v want="## $1" '
@@ -34,48 +42,56 @@ registry_names() {
   ' "$registry" | LC_ALL=C sort -u
 }
 
-# Direct dependency names of one Cargo.toml, path dependencies left out.
-manifest_deps() {
+modules=$(
   awk '
-    function flush() {
-      if (table != "" && !is_path) print table
-      table = ""
-      is_path = 0
+    function flush_req() {
+      if (in_req && !indirect && path != "") print path
+      path = ""
+      version = ""
+      indirect = 0
     }
-    /^[[:space:]]*\[/ {
-      flush()
-      section = $0
-      gsub(/[[:space:]]/, "", section)
-      in_deps = 0
-      if (section ~ /^\[(workspace\.|target\.[^]]+\.)?(dev-|build-)?dependencies\]$/) {
-        in_deps = 1
-      } else if (section ~ /^\[(workspace\.|target\.[^]]+\.)?(dev-|build-)?dependencies\.[^].]+\]$/) {
-        table = section
-        sub(/^.*dependencies\./, "", table)
-        sub(/\]$/, "", table)
-      }
-      next
+    function flush_rep_new() {
+      if (in_rep_new && version != "" && path != "") print path
+      path = ""
+      version = ""
     }
-    table != "" && /^[[:space:]]*path[[:space:]]*=/ { is_path = 1 }
-    in_deps && /^[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*(\.[A-Za-z]+[[:space:]]*)?=/ {
-      line = $0
-      name = line
-      sub(/^[[:space:]]*/, "", name)
-      sub(/[[:space:]]*[.=].*$/, "", name)
-      if (line ~ /(^|[{,.[:space:]])path[[:space:]]*=/) next
-      print name
+    function json_str(line, s) {
+      s = line
+      sub(/^[^"]*"[^"]*"[[:space:]]*:[[:space:]]*"/, "", s)
+      sub(/".*$/, "", s)
+      return s
     }
-    END { flush() }
-  ' "$1"
-}
-
-crates=$(
-  while IFS= read -r -d '' manifest; do
-    manifest_deps "$manifest"
-  done < <(
-    find "$root" \( -path "$root/target" -o -path "$root/.git" \) -prune \
-      -o -name Cargo.toml -type f -print0
-  ) | LC_ALL=C sort -u
+    /^[[:space:]]*"Require"[[:space:]]*:[[:space:]]*\[[[:space:]]*$/ {
+      in_req = 1; next
+    }
+    /^[[:space:]]*"Replace"[[:space:]]*:[[:space:]]*\[[[:space:]]*$/ {
+      in_rep = 1; next
+    }
+    in_req && /^[[:space:]]*\],?[[:space:]]*$/ { in_req = 0; next }
+    in_rep && /^[[:space:]]*\],?[[:space:]]*$/ { in_rep = 0; next }
+    in_req && /^[[:space:]]*\{[[:space:]]*$/ {
+      path = ""; version = ""; indirect = 0; next
+    }
+    in_req && /^[[:space:]]*"Path"[[:space:]]*:/ {
+      path = json_str($0); next
+    }
+    in_req && /^[[:space:]]*"Indirect"[[:space:]]*:[[:space:]]*true/ {
+      indirect = 1; next
+    }
+    in_req && /^[[:space:]]*\},?[[:space:]]*$/ { flush_req(); next }
+    in_rep && /^[[:space:]]*"New"[[:space:]]*:[[:space:]]*\{[[:space:]]*$/ {
+      in_rep_new = 1; path = ""; version = ""; next
+    }
+    in_rep_new && /^[[:space:]]*"Path"[[:space:]]*:/ {
+      path = json_str($0); next
+    }
+    in_rep_new && /^[[:space:]]*"Version"[[:space:]]*:/ {
+      version = json_str($0); next
+    }
+    in_rep_new && /^[[:space:]]*\},?[[:space:]]*$/ {
+      flush_rep_new(); in_rep_new = 0; next
+    }
+  ' <<<"$mod_json" | LC_ALL=C sort -u
 )
 
 tools=$(
@@ -105,10 +121,10 @@ compare() {
   done <<<"$listed"
 }
 
-compare crate 'Rust crates' "$crates"
+compare module 'Go modules' "$modules"
 compare tool 'Tools' "$tools"
 
 if ((failed)); then
   exit 1
 fi
-printf 'dependencies: registry matches Cargo.toml and tools.lock\n'
+printf 'dependencies: registry matches go.mod and tools.lock\n'
