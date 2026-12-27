@@ -1,12 +1,14 @@
 id: no-trivial-assertion
-language: rust
+language: go
 severity: error
-message: 'An assertion that can never fail proves nothing.'
+message: 'This assertion cannot fail. Assert on a value the code under test produced.'
 files:
-  - 'crates/**'
+  - '**/*_test.go'
 rule:
   any:
-    - pattern: assert!(true)
-    - pattern: assert_eq!($X, $X)
-    - pattern: assert_ne!($X, $X)
-    - pattern: assert!($X == $X)
+    - pattern: if false { $$$BODY }
+    - pattern: if $A != $A { $$$BODY }
+    - pattern: $P.True($T, true)
+    - pattern: $P.False($T, false)
+    - pattern: $P.Equal($T, $X, $X)
+    - pattern: $P.NoError($T, nil)

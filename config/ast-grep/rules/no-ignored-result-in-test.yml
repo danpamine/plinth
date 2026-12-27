@@ -1,25 +1,24 @@
 id: no-ignored-result-in-test
-language: rust
+language: go
 severity: error
-message: 'No `let _ =` in test code: a swallowed `Result` hides a failure. Assert on it or use `?`.'
+message: 'A test must check the result it gets. Do not discard it with the blank identifier.'
 files:
-  - 'crates/**'
+  - '**/*_test.go'
 rule:
-  pattern: let _ = $E;
-  inside:
-    any:
-      - kind: function_item
-        follows:
-          kind: attribute_item
-          regex: '^#\[(tokio::|sqlx::)?test(\(.*\))?\]$'
-          stopBy:
-            not:
-              kind: attribute_item
-      - kind: mod_item
-        follows:
-          kind: attribute_item
-          regex: '^#\[cfg\(test\)\]$'
-          stopBy:
-            not:
-              kind: attribute_item
-    stopBy: end
+  any:
+    - kind: assignment_statement
+    - kind: short_var_declaration
+  all:
+    - has:
+        field: right
+        has:
+          kind: call_expression
+    - has:
+        field: left
+        has:
+          kind: identifier
+          regex: '^_$'
+          not:
+            precedes:
+              stopBy: end
+              regex: '.'

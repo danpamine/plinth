@@ -1,9 +1,37 @@
 id: no-trivial-assertion
 valid:
   - |
-    #[test]
-    fn works() { assert_eq!(answer(), 42); }
+    func TestRun(t *testing.T) {
+        if got := run(); got != want {
+            t.Fatalf("got %v", got)
+        }
+    }
 invalid:
   - |
-    #[test]
-    fn proves_nothing() { assert!(true); }
+    func TestRun(t *testing.T) {
+        if false {
+            t.Fatal("never")
+        }
+    }
+  - |
+    func TestRun(t *testing.T) {
+        if got != got {
+            t.Fatal("never")
+        }
+    }
+  - |
+    func TestRun(t *testing.T) {
+        assert.True(t, true)
+    }
+  - |
+    func TestRun(t *testing.T) {
+        assert.False(t, false)
+    }
+  - |
+    func TestRun(t *testing.T) {
+        assert.Equal(t, got, got)
+    }
+  - |
+    func TestRun(t *testing.T) {
+        require.NoError(t, nil)
+    }

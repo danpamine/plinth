@@ -1,9 +1,12 @@
 id: todo-needs-issue-reference
 valid:
   - |
-    // TODO(#123): replace with the real port.
-    fn answer() -> u8 { 42 }
+    // TODO(#12): support pagination.
+    func run() {}
 invalid:
   - |
-    // TODO: replace later.
-    fn answer() -> u8 { 42 }
+    // TODO: support pagination.
+    func run() {}
+  - |
+    // FIXME(dan): broken.
+    func run() {}

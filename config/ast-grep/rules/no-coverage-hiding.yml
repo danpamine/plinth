@@ -1,11 +1,7 @@
 id: no-coverage-hiding
-language: rust
+language: go
 severity: error
-message: 'No coverage-hiding attribute. Cover the code or delete it.'
-files:
-  - 'crates/**'
+message: 'No build tags or generated-code markers to hide code from coverage (ER-005).'
 rule:
-  any:
-    - kind: attribute_item
-    - kind: inner_attribute_item
-  regex: '^#!?\[(coverage\b|feature\(.*coverage|cfg(_attr)?\(.*\bcoverage)'
+  kind: comment
+  regex: '^//\s*(go:build\b|\+build\b)|^//\s*Code generated .* DO NOT EDIT|^//\s*(cover|coverage):ignore'

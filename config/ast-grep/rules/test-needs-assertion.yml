@@ -1,34 +1,30 @@
 id: test-needs-assertion
-language: rust
+language: go
 severity: error
-message: 'A test must assert something. should_panic counts.'
+message: 'A test needs an assertion: call t.Error, t.Fatal, t.Run or a helper that takes t.'
 files:
-  - 'crates/**'
+  - '**/*_test.go'
 rule:
-  kind: function_item
-  follows:
-    kind: attribute_item
-    regex: '^#\[(tokio::|sqlx::)?test(\(.*\))?\]$'
-    stopBy:
-      not:
-        kind: attribute_item
-  not:
-    any:
-      - has:
-          kind: macro_invocation
+  kind: function_declaration
+  all:
+    - has:
+        field: name
+        regex: '^Test'
+    - has:
+        field: parameters
+        regex: '\*testing\.T\b'
+    - not:
+        has:
+          field: body
           has:
-            field: macro
-            regex: '^(debug_)?assert(_[a-z_]+)?$|^prop_assert(_[a-z_]+)?$|^panic$|^unreachable$'
-          stopBy: end
-      - has:
-          kind: call_expression
-          has:
-            field: function
-            regex: '(^|::)assert[a-z_]*$'
-          stopBy: end
-      - follows:
-          kind: attribute_item
-          regex: '^#\[should_panic'
-          stopBy:
-            not:
-              kind: attribute_item
+            stopBy: end
+            kind: call_expression
+            any:
+              - has:
+                  field: function
+                  regex: '^t\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow|Run)$'
+              - has:
+                  field: arguments
+                  has:
+                    kind: identifier
+                    regex: '^t$'

@@ -1,13 +1,9 @@
 id: todo-needs-issue-reference
-language: rust
+language: go
 severity: error
-message: 'A TODO or FIXME needs an issue reference such as #123.'
-files:
-  - 'crates/**'
+message: 'Reference an issue in the marker, for example TODO(#12).'
 rule:
-  any:
-    - kind: line_comment
-    - kind: block_comment
-  regex: '\b(TODO|FIXME)\b'
+  kind: comment
+  regex: '\b(TODO|FIXME|XXX)\b'
   not:
-    regex: '#[0-9]+'
+    regex: '\b(TODO|FIXME|XXX)\(#[0-9]+\)'
