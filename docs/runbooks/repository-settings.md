@@ -81,7 +81,7 @@ gh api "repos/$repo/rulesets/$id" \
     [.required_status_checks[].context]]'
 ```
 
-Expected: `[true,["build-test (ubuntu-latest)","ci-linux"]]`
+Expected: `[true,["ci-linux"]]`
 
 The first value means that a branch must be up to date with `main` before
 it merges.

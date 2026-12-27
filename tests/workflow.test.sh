@@ -6,7 +6,6 @@ export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
 workflow=$root/.github/workflows/ci.yml
-toolchain=$root/rust-toolchain.toml
 installer=$root/.devsecops/install-tools.sh
 agents=$root/AGENTS.md
 guard=$root/.devsecops/steps/guard.sh
@@ -54,13 +53,13 @@ fi
 check 'GitHub Actions workflow exists' \
   "$([[ -f $workflow ]] && printf yes || printf no)" yes
 assert_contains 'workflow runs on pull requests' "$text" 'pull_request'
-assert_contains 'workflow uses a matrix' "$text" 'matrix:'
+assert_not_contains 'workflow has no matrix' "$text" 'matrix:'
 assert_contains 'workflow has a Linux job' "$text" 'ubuntu-latest'
-assert_contains 'workflow has a macOS job' "$text" 'macos-latest'
-assert_not_contains 'matrix jobs never opt out of failure' "$text" \
+assert_not_contains 'workflow has no macOS job' "$text" 'macos-latest'
+assert_not_contains 'workflow never opts out of failure' "$text" \
   'continue-on-error'
-assert_contains 'workflow builds the binary' "$text" 'cargo build'
-assert_contains 'workflow runs the tests' "$text" 'cargo test'
+assert_not_contains 'workflow never builds Rust' "$text" 'cargo build'
+assert_not_contains 'workflow never runs Rust tests' "$text" 'cargo test'
 assert_contains 'workflow runs the ci pipeline' "$text" \
   '.devsecops/runner.sh ci'
 assert_contains 'workflow fetches the guard base' "$text" 'fetch-depth: 0'
@@ -76,8 +75,14 @@ assert_not_contains 'workflow has no hard-coded tool version' "$text" '0.3.10'
 assert_not_contains 'workflow has no hard-coded Rust version' "$text" '1.99.1'
 assert_contains 'workflow installs the pinned toolchain with rustup' \
   "$text" 'rustup install'
-assert_contains 'toolchain includes llvm-tools for coverage' \
-  "$(cat "$toolchain")" 'llvm-tools'
+if [[ $text =~ uses:\ actions/setup-go@[0-9a-f]{40} ]]; then
+  check 'setup-go is pinned to a full commit SHA' yes yes
+else
+  check 'setup-go is pinned to a full commit SHA' no yes
+fi
+assert_contains 'setup-go reads the Go version from go.mod' \
+  "$text" 'go-version-file: go.mod'
+assert_contains 'setup-go enables caching' "$text" 'cache: true'
 assert_contains 'workflow grants only read permission' "$text" \
   'contents: read'
 assert_contains 'workflow runs on pushes to main' "$text" 'push:'
