@@ -350,6 +350,150 @@ test_graph_errors() {
   assert_contains "$output" "script not found"
 }
 
+hash_of() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{ print $1 }'
+  else
+    sha256sum "$1" | awk '{ print $1 }'
+  fi
+}
+
+make_tools_fixture() {
+  local fix=$1
+  mkdir -p "$fix/.devsecops/steps" "$fix/other-bin" \
+    "$fix/xdg/plinth/tools/bin" "$fix/override-bin" || exit 1
+  cp "$runner" "$logging" "$engine" "$fix/.devsecops/" || exit 1
+  for step in "$root"/.devsecops/steps/*.sh; do
+    printf '#!/usr/bin/env bash\nexit 0\n' \
+      > "$fix/.devsecops/steps/${step##*/}" || exit 1
+  done
+  cp "$root/.devsecops/steps/tools-lock.sh" \
+    "$fix/.devsecops/steps/tools-lock.sh" || exit 1
+  cat > "$fix/.devsecops/steps/markdown.sh" <<'STEP'
+#!/usr/bin/env bash
+rumdl version
+STEP
+  cat > "$fix/.devsecops/steps/go-build.sh" <<'STEP'
+#!/usr/bin/env bash
+rumdl version
+STEP
+  cat > "$fix/xdg/plinth/tools/bin/rumdl" <<'TOOL'
+#!/usr/bin/env bash
+printf 'rumdl 0.3.10\n'
+TOOL
+  cat > "$fix/other-bin/rumdl" <<'TOOL'
+#!/usr/bin/env bash
+printf 'rumdl 9.9.9\n'
+printf 'other\n' >> "$OTHER_MARKER"
+TOOL
+  cat > "$fix/override-bin/rumdl" <<'TOOL'
+#!/usr/bin/env bash
+printf 'rumdl 8.8.8\n'
+TOOL
+  chmod +x "$fix/.devsecops/steps/markdown.sh" \
+    "$fix/.devsecops/steps/go-build.sh" \
+    "$fix/xdg/plinth/tools/bin/rumdl" \
+    "$fix/other-bin/rumdl" \
+    "$fix/override-bin/rumdl" || exit 1
+  local pinned_sha
+  pinned_sha=$(hash_of "$fix/xdg/plinth/tools/bin/rumdl")
+  cat > "$fix/tools.lock" <<LOCK
+version = 1
+
+[tools.rumdl]
+version = "0.3.10"
+
+[tools.rumdl.sha256]
+x86_64-unknown-linux-gnu = "$pinned_sha"
+LOCK
+}
+
+test_pinned_tool_wins() {
+  local fix=$tmp/pinned-wins output status mode
+  make_tools_fixture "$fix"
+  export OTHER_MARKER="$fix/other-marker"
+  for mode in pre-commit pre-push ci; do
+    output=$(
+      env -u TOOLS_BIN -u RUNNER_TEMP -u GITHUB_ACTIONS \
+        PATH="$fix/other-bin:$PATH" \
+        XDG_DATA_HOME="$fix/xdg" \
+        TOOLS_LOCK="$fix/tools.lock" \
+        BOOTSTRAP_PLATFORM=x86_64-unknown-linux-gnu \
+        RUNNER_COLOR=never \
+        "$fix/.devsecops/runner.sh" "$mode" 2>&1
+    )
+    status=$?
+    assert_status 0 "$status"
+    assert_file_absent "$OTHER_MARKER"
+    assert_not_contains "$output" 'install-tools.sh'
+    if [ "$mode" = ci ]; then
+      assert_contains "$output" '[ OK ] Tools lock'
+    fi
+  done
+
+  local override_sha
+  override_sha=$(hash_of "$fix/override-bin/rumdl")
+  cat > "$fix/override.lock" <<LOCK
+version = 1
+
+[tools.rumdl]
+version = "8.8.8"
+
+[tools.rumdl.sha256]
+x86_64-unknown-linux-gnu = "$override_sha"
+LOCK
+  output=$(
+    env -u RUNNER_TEMP -u GITHUB_ACTIONS \
+      PATH="$fix/other-bin:$PATH" \
+      XDG_DATA_HOME="$fix/xdg" \
+      TOOLS_BIN="$fix/override-bin" \
+      TOOLS_LOCK="$fix/override.lock" \
+      BOOTSTRAP_PLATFORM=x86_64-unknown-linux-gnu \
+      RUNNER_COLOR=never \
+      "$fix/.devsecops/runner.sh" ci 2>&1
+  )
+  status=$?
+  assert_status 0 "$status"
+  assert_file_absent "$OTHER_MARKER"
+  assert_contains "$output" '[ OK ] Tools lock'
+}
+
+test_missing_tools_dir() {
+  local fix=$tmp/missing-tools output status hint_count
+  make_tools_fixture "$fix"
+  cat > "$fix/.devsecops/steps/markdown.sh" <<'STEP'
+#!/usr/bin/env bash
+missing-pinned-tool
+STEP
+  chmod +x "$fix/.devsecops/steps/markdown.sh" || exit 1
+  output=$(
+    env -u TOOLS_BIN -u RUNNER_TEMP -u GITHUB_ACTIONS \
+      XDG_DATA_HOME="$fix/absent" \
+      RUNNER_COLOR=never \
+      "$fix/.devsecops/runner.sh" pre-commit 2>&1
+  )
+  status=$?
+  assert_status 1 "$status"
+  assert_contains "$output" '.devsecops/install-tools.sh'
+  hint_count=$(printf '%s\n' "$output" | grep -Fc '.devsecops/install-tools.sh')
+  if [ "$hint_count" -ne 1 ]; then
+    printf '  expected 1 hint line, got %d\n' "$hint_count" >&2
+    exit 1
+  fi
+  assert_contains "$output" '[FAIL] Markdown lint'
+
+  output=$(
+    env -u TOOLS_BIN -u RUNNER_TEMP \
+      GITHUB_ACTIONS=true \
+      XDG_DATA_HOME="$fix/absent" \
+      RUNNER_COLOR=never \
+      "$fix/.devsecops/runner.sh" pre-commit 2>&1
+  )
+  status=$?
+  assert_status 1 "$status"
+  assert_not_contains "$output" '.devsecops/install-tools.sh'
+}
+
 run_test() {
   local name=$1 fn=$2
   total=$((total + 1))
@@ -368,6 +512,8 @@ run_test "labels and headers use the toolkit colors" test_colors
 run_test "plain output has no ANSI escapes" test_no_colors
 run_test "unknown modes are rejected with usage" test_modes
 run_test "invalid graphs are rejected" test_graph_errors
+run_test "pinned tools win over copies on PATH" test_pinned_tool_wins
+run_test "missing tools directory hints install-tools.sh" test_missing_tools_dir
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]

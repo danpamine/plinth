@@ -11,7 +11,13 @@ fail() {
 
 root=${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 lock=${TOOLS_LOCK:-$root/.devsecops/tools.lock}
-bin_dir=${TOOLS_BIN:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/plinth-tools/bin}
+if [[ -n ${TOOLS_BIN:-} ]]; then
+  bin_dir=$TOOLS_BIN
+elif [[ -n ${RUNNER_TEMP:-} ]]; then
+  bin_dir=$RUNNER_TEMP/plinth-tools/bin
+else
+  bin_dir=${XDG_DATA_HOME:-$HOME/.local/share}/plinth/tools/bin
+fi
 archive_dir=${TOOLS_ARCHIVE_DIR:-}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-install-tools.XXXXXX") ||
   fail 'cannot create a temporary directory'
