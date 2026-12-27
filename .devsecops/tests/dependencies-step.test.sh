@@ -7,6 +7,7 @@ export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
 step=$root/.devsecops/steps/dependencies.sh
+go_line=$(awk '/^go / { print; exit }' "$root/go.mod") || exit 1
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-dependencies-step.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -46,27 +47,20 @@ expect_fail() {
   fi
 }
 
-# new_fixture DIR: a project with one crate dependency, one workspace path
-# dependency, one tool, and a registry that lists the crate and the tool.
+# new_fixture DIR: a project with one direct Go module, one indirect module,
+# one tool, and a registry that lists the direct module and the tool.
 new_fixture() {
   local dir=$1
-  mkdir -p "$dir/crates/a" "$dir/crates/b" "$dir/docs" "$dir/.devsecops" ||
-    exit 1
-  cat >"$dir/Cargo.toml" <<'EOF'
-[workspace]
-members = ["crates/a", "crates/b"]
-EOF
-  cat >"$dir/crates/a/Cargo.toml" <<'EOF'
-[package]
-name = "a"
+  mkdir -p "$dir/docs" "$dir/.devsecops" || exit 1
+  cat >"$dir/go.mod" <<EOF
+module example.com/fixture
 
-[dependencies]
-serde = { version = "1", features = ["derive"] }
-b = { path = "../b", version = "0.1.0" }
-EOF
-  cat >"$dir/crates/b/Cargo.toml" <<'EOF'
-[package]
-name = "b"
+$go_line
+
+require (
+	example.com/alpha v1.0.0
+	example.com/indirect v0.1.0 // indirect
+)
 EOF
   cat >"$dir/.devsecops/tools.lock" <<'EOF'
 version = 1
@@ -80,21 +74,29 @@ x86_64-unknown-linux-gnu = "00"
 [tools.alpha.sha256]
 x86_64-unknown-linux-gnu = "00"
 EOF
-  write_registry "$dir" serde alpha
+  write_registry "$dir" 'example.com/alpha' alpha
 }
 
-# write_registry DIR CRATES TOOLS: the crate list and the tool list are
+# write_registry DIR MODULES TOOLS: the module list and the tool list are
 # separate arguments, each a space-separated list of names.
 write_registry() {
-  local dir=$1 crates=$2 tools=$3 name
+  local dir=$1 modules=$2 tools=$3 name
   {
-    printf '# Dependencies\n\n## Rust crates\n\n'
-    for name in $crates; do
-      printf '### %s\n\n- **Reason**: fixture.\n\n' "$name"
+    printf '# Dependencies\n\n## Go modules\n\n'
+    for name in $modules; do
+      printf '### %s\n\n' "$name"
+      printf -- '- **Solves**: fixture.\n'
+      printf -- '- **Why not the standard library**: fixture.\n'
+      printf -- '- **Maintenance cost**: fixture.\n'
+      printf -- '- **Reason**: fixture.\n\n'
     done
     printf '## Tools\n\n'
     for name in $tools; do
-      printf '### %s\n\n- **Reason**: fixture.\n\n' "$name"
+      printf '### %s\n\n' "$name"
+      printf -- '- **Solves**: fixture.\n'
+      printf -- '- **Why not the standard library**: fixture.\n'
+      printf -- '- **Maintenance cost**: fixture.\n'
+      printf -- '- **Reason**: fixture.\n\n'
     done
   } >"$dir/docs/DEPENDENCIES.md"
 }
@@ -103,85 +105,117 @@ clean=$tmp/clean
 new_fixture "$clean"
 expect_pass 'a complete registry passes' "$clean"
 
-missing_crate=$tmp/missing-crate
-new_fixture "$missing_crate"
-cat >>"$missing_crate/crates/a/Cargo.toml" <<'EOF'
-regex = "1"
+missing_module=$tmp/missing-module
+new_fixture "$missing_module"
+cat >>"$missing_module/go.mod" <<'EOF'
+
+require example.com/single v1.2.3
 EOF
-expect_fail 'a crate with no entry fails and is named' \
-  "$missing_crate" "crate 'regex'"
+expect_fail 'a direct requirement with no entry fails and is named' \
+  "$missing_module" "module 'example.com/single'"
 
-missing_dev=$tmp/missing-dev
-new_fixture "$missing_dev"
-cat >>"$missing_dev/crates/a/Cargo.toml" <<'EOF'
+missing_grouped=$tmp/missing-grouped
+new_fixture "$missing_grouped"
+cat >>"$missing_grouped/go.mod" <<'EOF'
 
-[dev-dependencies]
-proptest = "1"
+require (
+	example.com/grouped v1.2.3
+)
 EOF
-expect_fail 'a dev dependency with no entry fails' \
-  "$missing_dev" "crate 'proptest'"
+expect_fail 'a grouped requirement with no entry fails and is named' \
+  "$missing_grouped" "module 'example.com/grouped'"
 
-missing_table=$tmp/missing-table
-new_fixture "$missing_table"
-cat >>"$missing_table/crates/a/Cargo.toml" <<'EOF'
+missing_comment=$tmp/missing-comment
+new_fixture "$missing_comment"
+cat >>"$missing_comment/go.mod" <<'EOF'
 
-[build-dependencies.cc]
-version = "1"
+require example.com/commented v1.0.0 // trailing note
 EOF
-expect_fail 'a table-form build dependency with no entry fails' \
-  "$missing_table" "crate 'cc'"
+expect_fail 'a requirement with a trailing comment fails and is named' \
+  "$missing_comment" "module 'example.com/commented'"
 
-table_path=$tmp/table-path
-new_fixture "$table_path"
-cat >>"$table_path/crates/a/Cargo.toml" <<'EOF'
+not_indirect=$tmp/not-indirect
+new_fixture "$not_indirect"
+cat >>"$not_indirect/go.mod" <<'EOF'
 
-[dependencies.b2]
-path = "../b"
+require example.com/not-indirect v1.0.0 // not indirect
 EOF
-expect_pass 'a table-form path dependency needs no entry' "$table_path"
+expect_fail 'a comment that only mentions indirect still fails' \
+  "$not_indirect" "module 'example.com/not-indirect'"
 
-name_normpath=$tmp/name-normpath
-new_fixture "$name_normpath"
-cat >>"$name_normpath/crates/a/Cargo.toml" <<'EOF'
-normpath = "1"
+indirect_forms=$tmp/indirect-forms
+new_fixture "$indirect_forms"
+cat >>"$indirect_forms/go.mod" <<'EOF'
+
+require (
+	example.com/ind-tight v1.0.0 //indirect
+	example.com/ind-note v1.0.0 // indirect; reason
+)
 EOF
-expect_fail 'a crate named normpath with no entry fails' \
-  "$name_normpath" "crate 'normpath'"
+expect_pass 'indirect comment variants need no entry' "$indirect_forms"
 
-name_relative=$tmp/name-relative-path
-new_fixture "$name_relative"
-cat >>"$name_relative/crates/a/Cargo.toml" <<'EOF'
-relative-path = "1"
+missing_quoted=$tmp/missing-quoted
+new_fixture "$missing_quoted"
+cat >>"$missing_quoted/go.mod" <<'EOF'
+
+require "example.com/quoted" v1.0.0
 EOF
-expect_fail 'a crate named relative-path with no entry fails' \
-  "$name_relative" "crate 'relative-path'"
+expect_fail 'a quoted requirement with no entry fails and is named' \
+  "$missing_quoted" "module 'example.com/quoted'"
 
-dotted_path=$tmp/dotted-path
-new_fixture "$dotted_path"
-cat >>"$dotted_path/crates/a/Cargo.toml" <<'EOF'
-other.path = "../b"
+replace_single=$tmp/replace-single
+new_fixture "$replace_single"
+cat >>"$replace_single/go.mod" <<'EOF'
+
+replace example.com/alpha => example.com/fork v1.0.1
 EOF
-expect_pass 'a dotted path key needs no entry' "$dotted_path"
+expect_fail 'a module renamed by replace fails and is named' \
+  "$replace_single" "module 'example.com/fork'"
 
-missing_ws=$tmp/missing-workspace
-new_fixture "$missing_ws"
-cat >>"$missing_ws/Cargo.toml" <<'EOF'
+replace_grouped=$tmp/replace-grouped
+new_fixture "$replace_grouped"
+cat >>"$replace_grouped/go.mod" <<'EOF'
 
-[workspace.dependencies]
-toml = "1"
+replace (
+	example.com/alpha v1.0.0 => example.com/grouped-fork v1.0.2 // fork
+)
 EOF
-expect_fail 'a workspace dependency with no entry fails' \
-  "$missing_ws" "crate 'toml'"
+expect_fail 'a module renamed in a grouped replace block fails and is named' \
+  "$replace_grouped" "module 'example.com/grouped-fork'"
 
-missing_target=$tmp/missing-target
-new_fixture "$missing_target"
-cat >>"$missing_target/crates/a/Cargo.toml" <<'EOF'
+replace_indirect=$tmp/replace-indirect
+new_fixture "$replace_indirect"
+cat >>"$replace_indirect/go.mod" <<'EOF'
 
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
+replace example.com/indirect => example.com/indirect-fork v0.2.0
 EOF
-expect_fail 'a target dependency with no entry fails' \
-  "$missing_target" "crate 'libc'"
+expect_fail 'a replace target for an indirect module fails and is named' \
+  "$replace_indirect" "module 'example.com/indirect-fork'"
+
+replace_quoted=$tmp/replace-quoted
+new_fixture "$replace_quoted"
+cat >>"$replace_quoted/go.mod" <<'EOF'
+
+replace "example.com/alpha" => "example.com/quoted-fork" v1.0.3
+EOF
+expect_fail 'a quoted replace target fails and is named' \
+  "$replace_quoted" "module 'example.com/quoted-fork'"
+
+replace_local=$tmp/replace-local
+new_fixture "$replace_local"
+cat >>"$replace_local/go.mod" <<'EOF'
+
+replace example.com/alpha => ./local
+EOF
+expect_pass 'a local path replacement needs no entry' "$replace_local"
+
+exclude_only=$tmp/exclude-only
+new_fixture "$exclude_only"
+cat >>"$exclude_only/go.mod" <<'EOF'
+
+exclude example.com/bad v0.1.0
+EOF
+expect_pass 'an exclude directive needs no entry' "$exclude_only"
 
 missing_tool=$tmp/missing-tool
 new_fixture "$missing_tool"
@@ -199,33 +233,47 @@ EOF
 expect_fail 'a tool with no entry fails and is named' \
   "$missing_tool" "tool 'beta'"
 
-stale_crate=$tmp/stale-crate
-new_fixture "$stale_crate"
-write_registry "$stale_crate" 'serde gone' alpha
-expect_fail 'an entry for a removed crate fails' \
-  "$stale_crate" "entry 'gone' under '## Rust crates'"
+stale_module=$tmp/stale-module
+new_fixture "$stale_module"
+write_registry "$stale_module" 'example.com/alpha example.com/gone' alpha
+expect_fail 'an entry for a removed module fails' \
+  "$stale_module" "entry 'example.com/gone' under '## Go modules'"
 
 stale_tool=$tmp/stale-tool
 new_fixture "$stale_tool"
-write_registry "$stale_tool" serde 'alpha gone'
+write_registry "$stale_tool" 'example.com/alpha' 'alpha gone'
 expect_fail 'an entry for a removed tool fails' \
   "$stale_tool" "entry 'gone' under '## Tools'"
 
 wrong_section=$tmp/wrong-section
 new_fixture "$wrong_section"
-write_registry "$wrong_section" 'serde alpha' ''
-expect_fail 'a tool listed under the crates section fails' \
+write_registry "$wrong_section" 'example.com/alpha alpha' ''
+expect_fail 'a tool listed under the Go modules section fails' \
   "$wrong_section" "tool 'alpha'"
 
 no_registry=$tmp/no-registry
 new_fixture "$no_registry"
 rm "$no_registry/docs/DEPENDENCIES.md"
-expect_fail 'a missing registry fails' "$no_registry" 'missing docs/DEPENDENCIES.md'
+expect_fail 'a missing registry fails' \
+  "$no_registry" 'missing docs/DEPENDENCIES.md'
 
 no_lock=$tmp/no-lock
 new_fixture "$no_lock"
 rm "$no_lock/.devsecops/tools.lock"
-expect_fail 'a missing tools.lock fails' "$no_lock" 'missing .devsecops/tools.lock'
+expect_fail 'a missing tools.lock fails' \
+  "$no_lock" 'missing .devsecops/tools.lock'
+
+no_gomod=$tmp/no-gomod
+new_fixture "$no_gomod"
+rm "$no_gomod/go.mod"
+expect_fail 'a missing go.mod fails' \
+  "$no_gomod" 'no go.mod at the project root'
+
+bad_gomod=$tmp/bad-gomod
+new_fixture "$bad_gomod"
+printf 'not a valid go.mod\n' >"$bad_gomod/go.mod"
+expect_fail 'an invalid go.mod fails' \
+  "$bad_gomod" 'go mod edit -json failed'
 
 expect_pass 'the plinth registry matches the repository' "$root"
 
