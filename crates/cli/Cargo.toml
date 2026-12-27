@@ -1,8 +1,0 @@
-[package]
-name = "plinth-cli"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-
-[dependencies]
-plinth-app = { path = "../app", version = "0.1.0" }
