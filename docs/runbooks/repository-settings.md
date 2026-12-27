@@ -81,10 +81,39 @@ gh api "repos/$repo/rulesets/$id" \
     [.required_status_checks[].context]]'
 ```
 
-Expected: `[true,["ci-linux"]]`
+Expected: `[true,["ci-linux","commit messages","guard"]]`
 
 The first value means that a branch must be up to date with `main` before
 it merges.
+
+Each check can also be verified on its own:
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq '.rules[] | select(.type == "required_status_checks")
+    | any(.parameters.required_status_checks[];
+      .context == "ci-linux" and .integration_id == 15368)'
+```
+
+Expected: `true`
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq '.rules[] | select(.type == "required_status_checks")
+    | any(.parameters.required_status_checks[];
+      .context == "commit messages" and .integration_id == 15368)'
+```
+
+Expected: `true`
+
+```bash
+gh api "repos/$repo/rulesets/$id" \
+  --jq '.rules[] | select(.type == "required_status_checks")
+    | any(.parameters.required_status_checks[];
+      .context == "guard" and .integration_id == 15368)'
+```
+
+Expected: `true`
 
 The names are those of jobs in `.github/workflows/ci.yml`. A pull request
 that renames a CI job must change the required checks of the ruleset in the

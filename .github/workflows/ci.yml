@@ -30,6 +30,32 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
+  guard:
+    name: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run the guard from the base commit
+        run: |
+          set -euo pipefail
+          base=${PR_BASE_SHA:-${BEFORE_SHA:-}}
+          if [[ -z $base ]]; then
+            printf 'guard: missing base commit\n' >&2
+            exit 1
+          fi
+          script=$(mktemp "${RUNNER_TEMP:-/tmp}/plinth-guard.XXXXXX")
+          trap 'rm -f "$script"' EXIT
+          git show "$base:.devsecops/steps/guard.sh" > "$script"
+          PROJECT_ROOT="$PWD" GUARD_BASE="$base" bash "$script"
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+
   ci-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
