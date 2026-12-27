@@ -50,3 +50,4 @@ jobs:
         run: .devsecops/runner.sh ci
         env:
           GUARD_BASE: ${{ github.event.before }}
+          PIPELINE_BASE: ${{ github.event.pull_request.base.sha }}

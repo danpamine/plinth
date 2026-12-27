@@ -19,6 +19,15 @@
 # The output of a step goes to a temporary file that is shown only on a
 # failure, except its progress lines: a line that starts with the marker
 # '@progress ' is shown at once as 'label: text'.
+#
+# A step may declare the paths it reads (pathspecs, 5th argument of
+# engine_add_step). PIPELINE_CHANGED_FILE names a file with one changed path
+# per line; when it is unset or unreadable the changed paths are unknown and
+# every step runs. When they are known and none matches an input of a step,
+# the step is skipped with the reason 'no input changed'. The script of the
+# step, the runner, the engine, the logging helper and lib/ always count as
+# inputs. A pathspec ends in / for a directory, or is a glob whose * also
+# matches /.
 set -u -o pipefail
 
 ENGINE_SKIP_CODE=10
@@ -29,6 +38,7 @@ ENGINE_IDS=()
 ENGINE_LABEL=()
 ENGINE_DEPS=()
 ENGINE_SCRIPT=()
+ENGINE_INPUTS=()
 ENGINE_STATE=()
 ENGINE_DETAIL=()
 ENGINE_TMP=''
@@ -51,9 +61,56 @@ engine_pos() {
   return 1
 }
 
+# engine_changed_known: succeeds when the changed paths are known.
+engine_changed_known() {
+  [[ -n ${PIPELINE_CHANGED_FILE:-} && -r $PIPELINE_CHANGED_FILE ]]
+}
+
+# engine_path_matches <path> <pathspec>...: succeeds when a pathspec names
+# the path itself, a directory above it or a glob that matches it.
+engine_path_matches() {
+  local path=$1 spec
+  shift
+  for spec in "$@"; do
+    spec=${spec%/}
+    case $path in
+      $spec | "$spec"/*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# engine_inputs_changed <pathspec>...: succeeds when a changed path matches.
+engine_inputs_changed() {
+  local path
+  while IFS= read -r path; do
+    [[ -n $path ]] || continue
+    engine_path_matches "$path" "$@" && return 0
+  done <"$PIPELINE_CHANGED_FILE"
+  return 1
+}
+
+# engine_implicit_inputs: the paths every step and every test file read.
+engine_implicit_inputs() {
+  printf '%s %s %s %s\n' .devsecops/runner.sh .devsecops/engine.sh \
+    .devsecops/logging.sh .devsecops/lib/
+}
+
+# engine_step_skippable <index>: succeeds when the step declares inputs, the
+# changed paths are known and none of them is an input of the step.
+engine_step_skippable() {
+  local inputs=${ENGINE_INPUTS[$1]} script=${ENGINE_SCRIPT[$1]}
+  local -a specs
+  [[ -n $inputs ]] || return 1
+  engine_changed_known || return 1
+  read -r -a specs <<<"$inputs ${script#"$PROJECT_ROOT/"} $(engine_implicit_inputs)"
+  ! engine_inputs_changed "${specs[@]}"
+}
+
 # engine_add_step <id> <label> <comma-separated deps or ""> <script path>
+#   [inputs]: inputs is a space-separated list of pathspecs.
 engine_add_step() {
-  local id=$1 label=$2 deps=$3 script=$4 dep pos
+  local id=$1 label=$2 deps=$3 script=$4 inputs=${5:-} dep pos
   local -a dep_list
   dep_list=()
   [[ $id =~ ^[a-z][a-z0-9-]*$ ]] || engine_die "invalid step id '$id'"
@@ -74,6 +131,7 @@ engine_add_step() {
   ENGINE_LABEL[$pos]=$label
   ENGINE_DEPS[$pos]=$deps
   ENGINE_SCRIPT[$pos]=$script
+  ENGINE_INPUTS[$pos]=$inputs
   ENGINE_STATE[$pos]=PENDING
   ENGINE_DETAIL[$pos]=''
 }
@@ -124,6 +182,14 @@ engine_set_jobs() {
     jobs=1
   fi
   ENGINE_JOBS=$((10#$jobs))
+}
+
+# engine_skip_step <index>: a step with no changed input; it takes no slot.
+engine_skip_step() {
+  ENGINE_STATE[$1]=SKIP
+  ENGINE_DETAIL[$1]='no input changed'
+  printf '%s %s: %s (0s)\n' "$(state_tag SKIP)" "${ENGINE_LABEL[$1]}" \
+    "${ENGINE_DETAIL[$1]}"
 }
 
 # engine_show_progress <label>: copies the progress lines of stdin to stdout.
@@ -263,7 +329,7 @@ engine_run() {
   [[ -n ${PROJECT_ROOT:-} ]] || engine_die "PROJECT_ROOT is not set"
   ENGINE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/plinth-pipeline.XXXXXX") ||
     engine_die "cannot create a temporary directory"
-  trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$ENGINE_TMP"' EXIT
+  trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$ENGINE_TMP" "${RUNNER_CHANGED_TMP:-}"' EXIT
   trap 'exit 130' INT TERM
   engine_set_jobs
   ENGINE_START=$SECONDS
@@ -282,7 +348,11 @@ engine_run() {
           moved=1
           ;;
         ready)
-          if ((running < ENGINE_JOBS)); then
+          if engine_step_skippable "$i"; then
+            engine_skip_step "$i"
+            pending=$((pending - 1))
+            moved=1
+          elif ((running < ENGINE_JOBS)); then
             engine_start_step "$i"
             pending=$((pending - 1))
             running=$((running + 1))
