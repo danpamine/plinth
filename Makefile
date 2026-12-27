@@ -4,7 +4,7 @@ SHELL := /bin/bash
 
 ARGS ?=
 
-.PHONY: help install build run test coverage pre-commit pre-push ci clean
+.PHONY: help install build run test coverage clean
 
 help: ## List every target with its description
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -31,15 +31,6 @@ test: ## Run the Go test step of the pipeline
 
 coverage: ## Run the Go coverage step of the pipeline
 	PROJECT_ROOT="$(CURDIR)" .devsecops/steps/go-coverage.sh
-
-pre-commit: ## Run the pipeline in pre-commit mode
-	.devsecops/runner.sh pre-commit
-
-pre-push: ## Run the pipeline in pre-push mode
-	.devsecops/runner.sh pre-push
-
-ci: ## Run the pipeline in ci mode
-	.devsecops/runner.sh ci
 
 clean: ## Remove bin/
 	rm -rf bin/
