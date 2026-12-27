@@ -496,8 +496,8 @@ new_copy
 expect_pass "unchanged copy"
 
 new_copy
-drop .github/CODEOWNERS deny.toml
-expect_fail "CODEOWNERS lacks a guarded path" CODEOWNERS deny.toml
+drop .github/CODEOWNERS .golangci.yml
+expect_fail "CODEOWNERS lacks a guarded path" CODEOWNERS .golangci.yml
 
 new_copy
 drop .github/CODEOWNERS docs/adr
@@ -508,32 +508,32 @@ replace .github/CODEOWNERS "@danpamine" "@someone"
 expect_fail "CODEOWNERS has another owner" CODEOWNERS @danpamine
 
 new_copy
-drop .claude/settings.json '"Edit(./deny.toml)"'
-expect_fail "Claude Code lacks a guarded path" settings.json deny.toml
+drop .claude/settings.json '"Edit(./.golangci.yml)"'
+expect_fail "Claude Code lacks a guarded path" settings.json .golangci.yml
 
 new_copy
-drop .opencode/opencode.jsonc '"resource": "deny.toml"'
-expect_fail "OpenCode lacks a guarded path" opencode.jsonc deny.toml
+drop .opencode/opencode.jsonc '"resource": ".golangci.yml"'
+expect_fail "OpenCode lacks a guarded path" opencode.jsonc .golangci.yml
 
 new_copy
-drop AGENTS.md '- `deny.toml`'
-expect_fail "AGENTS.md lacks a guarded path" AGENTS.md deny.toml
+drop AGENTS.md '- `.golangci.yml`'
+expect_fail "AGENTS.md lacks a guarded path" AGENTS.md .golangci.yml
 
 new_copy
-add_after .claude/settings.json '"Edit(./deny.toml)"' '      "Edit(./extra.txt)",'
+add_after .claude/settings.json '"Edit(./.golangci.yml)"' '      "Edit(./extra.txt)",'
 expect_fail "Claude Code protects more" settings.json extra.txt
 
 new_copy
-add_after .opencode/opencode.jsonc '"resource": "deny.toml"' \
+add_after .opencode/opencode.jsonc '"resource": ".golangci.yml"' \
   '    { "action": "edit", "resource": "extra.txt", "effect": "ask" },'
 expect_fail "OpenCode protects more" opencode.jsonc extra.txt
 
 new_copy
-add_after AGENTS.md '- `deny.toml`' '- `extra.txt`'
+add_after AGENTS.md '- `.golangci.yml`' '- `extra.txt`'
 expect_fail "AGENTS.md protects more" AGENTS.md extra.txt
 
 new_copy
-add_after .github/CODEOWNERS 'deny.toml' '/extra.txt @danpamine'
+add_after .github/CODEOWNERS '.golangci.yml' '/extra.txt @danpamine'
 expect_pass "CODEOWNERS lists more"
 
 for path in CONTRIBUTING.md SECURITY.md; do

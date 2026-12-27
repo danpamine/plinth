@@ -43,10 +43,8 @@ text="$(tr -s ' \n' ' ' <"$agents") "
 check 'describes a Go command-line tool' \
   contains "$text" 'plinth is a Go command-line tool'
 
-# The protected list keeps this file name while the guard protects it.
-prose=${text//'`rust-toolchain.toml`'/}
 for word in rust cargo clippy; do
-  check "does not name $word" lacks "${prose,,}" "$word"
+  check "does not name $word" lacks "${text,,}" "$word"
 done
 
 architecture=$(section 'Architecture')
