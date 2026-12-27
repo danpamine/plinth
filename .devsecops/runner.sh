@@ -62,12 +62,8 @@ register_step() {
 
 register_step 'pre-push ci' self-tests 'Shell self-tests' '' \
   "$SCRIPT_DIR/steps/self-tests.sh"
-register_step 'pre-push ci' rust-build 'Rust build' '' \
-  "$SCRIPT_DIR/steps/rust-build.sh"
 register_step 'pre-push ci' go-build 'Go build' '' \
   "$SCRIPT_DIR/steps/go-build.sh"
-register_step 'pre-commit ci' rust-format 'Rust format' '' \
-  "$SCRIPT_DIR/steps/rust-format.sh"
 register_step 'pre-commit ci' go-format 'Go format' '' \
   "$SCRIPT_DIR/steps/go-format.sh"
 register_step 'ci' tools-lock 'Tools lock' '' \
@@ -80,16 +76,12 @@ register_step 'pre-commit ci' astgrep 'ast-grep' '' \
   "$SCRIPT_DIR/steps/astgrep.sh"
 register_step 'pre-commit ci' ast-rules-catalog 'AST rules catalog' '' \
   "$SCRIPT_DIR/steps/ast-rules-catalog.sh"
-register_step 'pre-push ci' rust-clippy 'Rust clippy' '' \
-  "$SCRIPT_DIR/steps/rust-clippy.sh"
 register_step 'pre-push ci' go-vet 'Go vet' '' \
   "$SCRIPT_DIR/steps/go-vet.sh"
 register_step 'pre-push ci' go-lint 'Go lint' '' \
   "$SCRIPT_DIR/steps/go-lint.sh"
 register_step 'pre-push ci' go-test 'Go test' '' \
   "$SCRIPT_DIR/steps/go-test.sh"
-register_step 'pre-push ci' rust-deny 'Rust deny' '' \
-  "$SCRIPT_DIR/steps/rust-deny.sh"
 register_step 'pre-push ci' go-licenses 'Go licenses' '' \
   "$SCRIPT_DIR/steps/go-licenses.sh"
 register_step 'pre-push ci' go-coverage 'Go coverage' '' \

@@ -12,8 +12,8 @@ set -u -o pipefail
 # In pre-commit, exits 10 (SKIP, reason "no staged <what>") when no staged
 # file matches any regular expression. The patterns are POSIX extended
 # regular expressions matched with `[[ =~ ]]`: anchor both ends where a
-# `case` glob was exact (`^Cargo\.toml$`) and anchor the end where it was a
-# suffix (`\.rs$`). Deleted files do not count. When git cannot list the
+# `case` glob was exact (`^go\.mod$`) and anchor the end where it was a
+# suffix (`\.go$`). Deleted files do not count. When git cannot list the
 # staged files, or a pattern is not a valid regular expression, the step
 # runs: a failed filter must never hide a check.
 staged_skip_unless() {

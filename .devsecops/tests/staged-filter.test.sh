@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Self-tests for the staged-file filter of pre-commit: the helper, the Rust
-# format step and the secret step. cargo and gitleaks are stubs that record
+# Self-tests for the staged-file filter of pre-commit: the helper, the Go
+# format step and the secret step. gofmt and gitleaks are stubs that record
 # how they were called, so no tool needs to be installed.
 set -u -o pipefail
 LC_ALL=C
@@ -49,9 +49,9 @@ assert_not_contains() {
 # Stubs. The calls file is the only side effect.
 bin=$tmp/bin
 mkdir -p "$bin" || exit 1
-cat > "$bin/cargo" <<'STUB'
+cat > "$bin/gofmt" <<'STUB'
 #!/usr/bin/env bash
-printf 'cargo %s\n' "$*" >> "$STUB_CALLS"
+printf 'gofmt %s\n' "$*" >> "$STUB_CALLS"
 STUB
 cat > "$bin/gitleaks" <<'STUB'
 #!/usr/bin/env bash
@@ -62,7 +62,7 @@ cat > "$bin/gitleaks" <<'STUB'
   done
 } >> "$STUB_CALLS"
 STUB
-chmod +x "$bin/cargo" "$bin/gitleaks"
+chmod +x "$bin/gofmt" "$bin/gitleaks"
 
 # new_repo <name>: an empty git repository with one commit.
 new_repo() {
@@ -91,7 +91,7 @@ helper() {
     export RUNNER_MODE
     # shellcheck source=../lib/staged.sh
     source "$root/.devsecops/lib/staged.sh"
-    staged_skip_unless 'Rust files' "$@"
+    staged_skip_unless 'Go files' "$@"
     printf 'reached\n'
   ) 2>&1
   rc=$?
@@ -101,39 +101,39 @@ helper() {
 repo=$(new_repo helper)
 (cd "$repo" && printf '# t\n' > notes.md && git add notes.md)
 check 'pre-commit skips when only Markdown is staged' \
-  "$(helper "$repo" pre-commit '\.rs$' '^Cargo\.toml$')" \
-  '10|no staged Rust files'
+  "$(helper "$repo" pre-commit '\.go$' '^go\.mod$')" \
+  '10|no staged Go files'
 check 'pre-push never skips for lack of staged files' \
-  "$(helper "$repo" pre-push '\.rs$' '^Cargo\.toml$')" '0|reached'
+  "$(helper "$repo" pre-push '\.go$' '^go\.mod$')" '0|reached'
 check 'ci never skips for lack of staged files' \
-  "$(helper "$repo" ci '\.rs$' '^Cargo\.toml$')" '0|reached'
+  "$(helper "$repo" ci '\.go$' '^go\.mod$')" '0|reached'
 check 'outside the runner a step runs whole' \
-  "$(helper "$repo" none '\.rs$' '^Cargo\.toml$')" '0|reached'
+  "$(helper "$repo" none '\.go$' '^go\.mod$')" '0|reached'
 
-(cd "$repo" && mkdir -p crates/core/src && printf 'fn a() {}\n' > crates/core/src/lib.rs && git add crates)
-check 'a nested Rust file runs the step' \
-  "$(helper "$repo" pre-commit '\.rs$')" '0|reached'
+(cd "$repo" && mkdir -p internal/domain && printf 'package domain\n' > internal/domain/a.go && git add internal)
+check 'a nested Go file runs the step' \
+  "$(helper "$repo" pre-commit '\.go$')" '0|reached'
 
 repo=$(new_repo nested)
-(cd "$repo" && mkdir -p crates/x && printf '[package]\n' > crates/x/Cargo.toml && git add crates)
+(cd "$repo" && mkdir -p sub && printf 'module sub\n' > sub/go.mod && git add sub)
 check 'a nested manifest matches the nested pattern' \
-  "$(helper "$repo" pre-commit '^Cargo\.toml$' '^.*/Cargo\.toml$')" '0|reached'
+  "$(helper "$repo" pre-commit '^go\.mod$' '^.*/go\.mod$')" '0|reached'
 check 'a nested manifest does not match the root-only pattern' \
-  "$(helper "$repo" pre-commit '^Cargo\.toml$')" '10|no staged Rust files'
+  "$(helper "$repo" pre-commit '^go\.mod$')" '10|no staged Go files'
 
 repo=$(new_repo deleted)
 (cd "$repo" && git rm -q base.txt)
 check 'a deleted file does not count as staged' \
-  "$(helper "$repo" pre-commit '.*')" '10|no staged Rust files'
+  "$(helper "$repo" pre-commit '.*')" '10|no staged Go files'
 
 repo=$(new_repo empty)
 check 'nothing staged skips in pre-commit' \
-  "$(helper "$repo" pre-commit '.*')" '10|no staged Rust files'
+  "$(helper "$repo" pre-commit '.*')" '10|no staged Go files'
 
 notgit=$tmp/not-a-repo
 mkdir -p "$notgit"
 check 'when git cannot list the files the step runs' \
-  "$(helper "$notgit" pre-commit '\.rs$')" '0|reached'
+  "$(helper "$notgit" pre-commit '\.go$')" '0|reached'
 
 repo=$(new_repo invalid-pattern)
 (cd "$repo" && printf '# t\n' > notes.md && git add notes.md)
@@ -155,19 +155,21 @@ run_step() {
 }
 
 repo=$(new_repo format)
+(cd "$repo" && printf 'module fixture\n\ngo 1.27.5\n' > go.mod && git add go.mod &&
+  git commit -q -m 'add go.mod')
 (cd "$repo" && printf '# t\n' > notes.md && git add notes.md)
 check 'format step is skipped in pre-commit with only Markdown staged' \
-  "$(run_step "$repo" pre-commit rust-format)" '10|no staged Rust files'
-check 'format step did not call cargo' "$(cat "$tmp/calls")" ''
+  "$(run_step "$repo" pre-commit go-format)" '10|no staged Go files'
+check 'format step did not call gofmt' "$(cat "$tmp/calls")" ''
 check 'format step runs in pre-push with only Markdown staged' \
-  "$(run_step "$repo" pre-push rust-format)" '0|'
-check 'format step called cargo fmt' "$(cat "$tmp/calls")" \
-  'cargo fmt --all -- --check'
-(cd "$repo" && printf 'fn a() {}\n' > a.rs && git add a.rs)
-check 'format step runs in pre-commit with a Rust file staged' \
-  "$(run_step "$repo" pre-commit rust-format)" '0|'
-check 'format step called cargo fmt for the staged Rust file' \
-  "$(cat "$tmp/calls")" 'cargo fmt --all -- --check'
+  "$(run_step "$repo" pre-push go-format)" '0|'
+check 'format step called gofmt' "$(cat "$tmp/calls")" \
+  'gofmt -l .'
+(cd "$repo" && printf 'package a\n' > a.go && git add a.go)
+check 'format step runs in pre-commit with a Go file staged' \
+  "$(run_step "$repo" pre-commit go-format)" '0|'
+check 'format step called gofmt for the staged Go file' \
+  "$(cat "$tmp/calls")" 'gofmt -l .'
 
 repo=$(new_repo secrets)
 check 'secret step is skipped in pre-commit with nothing staged' \
@@ -201,7 +203,8 @@ check 'ci scans the same as pre-push' \
   "$(run_step "$repo" ci secrets)" '0|'
 
 repo=$(new_repo astgrep)
-mkdir -p "$repo/.devsecops/lib" "$repo/config/ast-grep/rules"   "$repo/config/ast-grep/tests" "$repo/crates/domain/src"
+mkdir -p "$repo/.devsecops/lib" "$repo/config/ast-grep/rules" \
+  "$repo/config/ast-grep/tests" "$repo/internal/domain"
 cp "$root/.devsecops/lib/staged.sh" "$repo/.devsecops/lib/staged.sh"
 cat > "$repo/config/ast-grep/sgconfig.yml" <<'EOF'
 ruleDirs:
@@ -209,33 +212,14 @@ ruleDirs:
 testConfigs:
   - testDir: tests
 EOF
-cat > "$repo/config/ast-grep/rules/no-ignored-test.yml" <<'EOF'
-id: no-ignored-test
-language: rust
-severity: error
-message: 'No ignored tests.'
-files:
-  - 'crates/**'
-rule:
-  kind: attribute_item
-  regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
-EOF
-cat > "$repo/config/ast-grep/tests/no-ignored-test-test.yml" <<'EOF'
-id: no-ignored-test
-valid:
-  - |
-    #[test]
-    fn works() { assert_eq!(1, 1); }
-invalid:
-  - |
-    #[test]
-    #[ignore]
-    fn broken() { assert_eq!(1, 1); }
-EOF
+cp "$root/config/ast-grep/rules/no-comments.yml" \
+  "$repo/config/ast-grep/rules/" || exit 1
+cp "$root/config/ast-grep/tests/no-comments-test.yml" \
+  "$repo/config/ast-grep/tests/" || exit 1
 (cd "$repo" && git add config && git commit -q -m 'add ast-grep config')
 (cd "$repo" && printf '# note\n' > notes.md && git add notes.md)
 check 'astgrep is skipped in pre-commit with only Markdown staged' \
-  "$(run_step "$repo" pre-commit astgrep)" '10|no staged Rust files'
+  "$(run_step "$repo" pre-commit astgrep)" '10|no staged Go files'
 rc_out=$(run_step "$repo" ci astgrep)
 total=$((total + 1))
 if [[ ${rc_out%%|*} == "0" ]]; then

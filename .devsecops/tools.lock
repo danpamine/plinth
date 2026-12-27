@@ -43,48 +43,6 @@ x86_64-unknown-linux-gnu = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7
 [tools.gitleaks.sha256]
 x86_64-unknown-linux-gnu = "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509"
 
-[tools.trivy]
-version = "0.76.2"
-source = "checksum-file"
-
-[tools.trivy.archive]
-x86_64-unknown-linux-gnu = "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
-
-[tools.trivy.sha256]
-x86_64-unknown-linux-gnu = "6a972c69606c7b3ea4c6bdcc6fc9332ea9ad38381624310c1e85cc77345909f3"
-
-[tools.cargo-deny]
-version = "0.22.2"
-source = "checksum-file"
-
-[tools.cargo-deny.archive]
-# The publisher ships musl archives for Linux; they run on glibc hosts.
-x86_64-unknown-linux-gnu = "9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf"
-
-[tools.cargo-deny.sha256]
-# The publisher ships musl binaries for Linux; they run on glibc hosts.
-x86_64-unknown-linux-gnu = "da62dad53fba572b3757248afee158e1d9e235f87d4e4956bf6d197ee9d6abc2"
-
-[tools.cargo-llvm-cov]
-version = "0.9.2"
-source = "release-digest"
-
-[tools.cargo-llvm-cov.archive]
-x86_64-unknown-linux-gnu = "1e0ed5c64f11e9217f7b9d7c776b3125eab26f27d49313919c909881a2fc7cff"
-
-[tools.cargo-llvm-cov.sha256]
-x86_64-unknown-linux-gnu = "f4cab33830d5cd1a90cde830765a11c3eb8711cf189015602b7070b02f9c9f0a"
-
-[tools.cargo-cyclonedx]
-version = "0.5.10"
-source = "checksum-file"
-
-[tools.cargo-cyclonedx.archive]
-x86_64-unknown-linux-gnu = "2e4ef64a53c0a38d4b7d805c593b5f47ecd29821e98d81e484d03abaa0edb95f"
-
-[tools.cargo-cyclonedx.sha256]
-x86_64-unknown-linux-gnu = "5f428d2accd14bda6ae8d95efccda5d921a3562c526c170c3715e2251b560e57"
-
 [tools.golangci-lint]
 version = "2.16.0"
 source = "checksum-file"
