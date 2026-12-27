@@ -70,6 +70,8 @@ register_step 'pre-push ci' go-test 'Go test' '' \
   "$SCRIPT_DIR/steps/go-test.sh"
 register_step 'pre-push ci' rust-deny 'Rust deny' '' \
   "$SCRIPT_DIR/steps/rust-deny.sh"
+register_step 'pre-push ci' go-licenses 'Go licenses' '' \
+  "$SCRIPT_DIR/steps/go-licenses.sh"
 register_step 'pre-push ci' go-coverage 'Go coverage' '' \
   "$SCRIPT_DIR/steps/go-coverage.sh"
 register_step 'pre-commit ci' secrets 'Secret scan' '' \
