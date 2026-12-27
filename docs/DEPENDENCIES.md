@@ -45,7 +45,7 @@ from its module has no archive and pins the binary only (ADR-008).
 
 - **Solves**: runs the AST rules under `config/` in the `astgrep` step.
 - **Why not the standard library**: the layer and hygiene rules match syntax
-  trees in several languages, which `grep` and `clippy` do not cover.
+  trees in several languages, which `grep` and `golangci-lint` do not cover.
 - **Maintenance cost**: a version bump can change rule matching, so the rule
   tests must pass after it.
 - **Reason**: issue #11, and `docs/SPEC.md` section 4, which lists the ast-grep
@@ -60,45 +60,6 @@ from its module has no archive and pins the binary only (ADR-008).
   secret self-test expects.
 - **Reason**: issue #10 asks for a secret scan and ER-009 forbids secrets in
   commits. ADR-008 keeps gitleaks.
-
-### trivy
-
-- **Solves**: nothing since `govulncheck` took over the `vulnerability` step;
-  no step runs it.
-- **Why not the standard library**: it needs an advisory database, which only
-  a scanner provides.
-- **Maintenance cost**: a bump updates the lock hashes.
-- **Reason**: issue #10 asks for a dependency vulnerability step. ADR-008
-  rejects Trivy in favor of govulncheck; issue #195 removes it from the lock.
-
-### cargo-deny
-
-- **Solves**: enforces `deny.toml` in the `rust-deny` step.
-- **Why not the standard library**: Cargo does not check licenses, bans or
-  sources.
-- **Maintenance cost**: a bump updates the lock hashes; the publisher ships
-  musl binaries for Linux, as `tools.lock` notes.
-- **Reason**: issue #8. ADR-008 replaces it with go-licence-detector for the
-  license check; issue #195 removes it.
-
-### cargo-llvm-cov
-
-- **Solves**: measures line coverage in the `coverage` step (R-023).
-- **Why not the standard library**: `cargo test` does not report coverage.
-- **Maintenance cost**: it depends on the LLVM tools of the pinned toolchain,
-  so a toolchain bump can need a new version.
-- **Reason**: issue #9 asks for the 100% line gate, and the Coverage note of
-  ADR-004 names the `cargo llvm-cov` command the step runs. ADR-008 replaces
-  it with the Go toolchain; issue #195 removes it.
-
-### cargo-cyclonedx
-
-- **Solves**: nothing since `cyclonedx-gomod` took over the `sbom` step; no
-  step runs it.
-- **Why not the standard library**: Cargo does not produce an SBOM.
-- **Maintenance cost**: a bump updates the lock hashes.
-- **Reason**: issue #10 asks for an SBOM. ADR-008 replaces cargo-cyclonedx
-  with cyclonedx-gomod; issue #195 removes it.
 
 ### golangci-lint
 

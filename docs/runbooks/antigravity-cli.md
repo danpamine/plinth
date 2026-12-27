@@ -116,8 +116,6 @@ root only.
       "write_file(<repo>/config)",
       "write_file(<repo>/.github)",
       "write_file(<repo>/allowed_signers)",
-      "write_file(<repo>/rust-toolchain.toml)",
-      "write_file(<repo>/deny.toml)",
       "write_file(<repo>/LICENSE)",
       "write_file(<repo>/OUTPUT-LICENSE.md)",
       "write_file(<repo>/CONTRIBUTING.md)",
