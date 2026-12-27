@@ -1,8 +1,11 @@
 # plinth
 
-A Rust CLI that scaffolds spec-driven monorepos: Java, Kotlin, Go or Nest.js
-back-end plus Angular front-end, with a DevSecOps pipeline, architecture rules,
-i18n and agent-ready governance built in.
+A Go CLI that creates governed, spec-driven monorepos from composable packs:
+Java, TypeScript, Go and Kotlin, with a DevSecOps pipeline, specs and
+agent-ready governance built in.
+
+plinth runs on Linux only (x86_64). Windows users run it inside WSL (Windows
+Subsystem for Linux). Native Windows and macOS are not supported.
 
 ## Set up
 
