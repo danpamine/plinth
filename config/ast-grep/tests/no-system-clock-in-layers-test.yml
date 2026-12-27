@@ -1,8 +1,74 @@
 id: no-system-clock-in-layers
 valid:
   - |
-    fn answer() -> u8 { 42 }
+    package domain
+
+    import "time"
+
+    func epoch() time.Time {
+        return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+    }
+  - |
+    package app
+
+    func now(clock Clock) time.Time {
+        return clock.Now()
+    }
+  - |
+    package domain
+
+    func Now() int {
+        return 1
+    }
+
+    func value() int {
+        return Now()
+    }
 invalid:
   - |
-    use std::time::SystemTime;
-    fn now() -> SystemTime { SystemTime::now() }
+    package domain
+
+    import "time"
+
+    func now() time.Time {
+        return time.Now()
+    }
+  - |
+    package app
+
+    import t "time"
+
+    func now() t.Time {
+        return t.Now()
+    }
+  - |
+    package domain
+
+    import . "time"
+
+    func now() Time {
+        return Now()
+    }
+  - |
+    package app
+
+    import (
+        "fmt"
+        "time"
+    )
+
+    func elapsed(start time.Time) string {
+        return fmt.Sprint(time.Since(start))
+    }
+  - |
+    package domain
+
+    func wait() {
+        time.Sleep(0)
+    }
+  - |
+    package app
+
+    func clockFn() func() time.Time {
+        return time.Now
+    }

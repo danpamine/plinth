@@ -1,0 +1,105 @@
+id: no-filesystem-or-process-in-layers
+valid:
+  - |
+    package domain
+
+    import "path"
+
+    func join(a, b string) string {
+        return path.Join(a, b)
+    }
+  - |
+    package domain
+
+    import (
+        "io"
+        "strings"
+    )
+
+    func reader(s string) io.Reader {
+        return strings.NewReader(s)
+    }
+  - |
+    package app
+
+    func read(name string) string {
+        return name
+    }
+invalid:
+  - |
+    package domain
+
+    import "os"
+
+    func read(name string) ([]byte, error) {
+        return os.ReadFile(name)
+    }
+  - |
+    package app
+
+    import myos "os"
+
+    func read(name string) ([]byte, error) {
+        return myos.ReadFile(name)
+    }
+  - |
+    package domain
+
+    import . "os"
+
+    func read(name string) ([]byte, error) {
+        return ReadFile(name)
+    }
+  - |
+    package app
+
+    import (
+        "strings"
+        "os/exec"
+    )
+
+    func run(name string) error {
+        return exec.Command(strings.TrimSpace(name)).Run()
+    }
+  - |
+    package domain
+
+    import "path/filepath"
+
+    func join(a, b string) string {
+        return filepath.Join(a, b)
+    }
+  - |
+    package app
+
+    import "embed"
+
+    var files embed.FS
+  - |
+    package domain
+
+    import "syscall"
+
+    func pid() int {
+        return syscall.Getpid()
+    }
+  - |
+    package app
+
+    import "io/ioutil"
+
+    func read(name string) ([]byte, error) {
+        return ioutil.ReadFile(name)
+    }
+  - |
+    package domain
+
+    func read(name string) ([]byte, error) {
+        return os.ReadFile(name)
+    }
+  - |
+    package app
+
+    func run(name string) error {
+        return exec.Command(name).Run()
+    }

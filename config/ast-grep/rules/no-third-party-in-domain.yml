@@ -1,0 +1,11 @@
+id: no-third-party-in-domain
+language: go
+severity: error
+message: 'No third-party imports in internal/domain. Keep the domain pure.'
+files:
+  - 'internal/domain/**/*.go'
+rule:
+  kind: import_spec
+  has:
+    field: path
+    regex: '^["`][^/"`]+\.[^/"`]+(/[^"`]*)?["`]$'

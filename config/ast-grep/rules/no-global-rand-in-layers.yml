@@ -1,0 +1,17 @@
+id: no-global-rand-in-layers
+language: go
+severity: error
+message: 'No global random generator in domain and app. Inject the generator.'
+files:
+  - 'internal/domain/**/*.go'
+  - 'internal/app/**/*.go'
+rule:
+  any:
+    - kind: import_spec
+      has:
+        field: path
+        regex: '^["`](math/rand(/v2)?|crypto/rand)["`]$'
+    - kind: call_expression
+      has:
+        field: function
+        regex: '^rand\.(Int|Intn|IntN|Int31|Int31n|Int32|Int32N|Int63|Int63n|Int64|Int64N|Uint|UintN|Uint32|Uint32N|Uint64|Uint64N|N|Float32|Float64|ExpFloat64|NormFloat64|Perm|Shuffle|Read|Seed|Prime|Text)$'

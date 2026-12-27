@@ -1,0 +1,61 @@
+id: no-global-rand-in-layers
+valid:
+  - |
+    package domain
+
+    func roll(rng Generator) int {
+        return rng.Intn(6)
+    }
+  - |
+    package app
+
+    import "strings"
+
+    func clean(s string) string {
+        return strings.TrimSpace(s)
+    }
+invalid:
+  - |
+    package domain
+
+    import "math/rand"
+
+    func roll() int {
+        return rand.Intn(6)
+    }
+  - |
+    package app
+
+    import r "math/rand/v2"
+
+    func roll() int {
+        return r.IntN(6)
+    }
+  - |
+    package domain
+
+    import . "math/rand"
+
+    func roll() int {
+        return Intn(6)
+    }
+  - |
+    package app
+
+    import (
+        "errors"
+        "crypto/rand"
+    )
+
+    func token(buf []byte) error {
+        if _, err := rand.Read(buf); err != nil {
+            return errors.Join(err)
+        }
+        return nil
+    }
+  - |
+    package domain
+
+    func roll() int {
+        return rand.Intn(6)
+    }

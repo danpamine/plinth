@@ -1,0 +1,154 @@
+id: no-print-or-global-log-in-layers
+language: go
+severity: error
+message: 'No print, println, fmt.Print* or global log/slog calls in domain and app. Return values or inject a logger.'
+files:
+  - 'internal/domain/**/*.go'
+  - 'internal/app/**/*.go'
+utils:
+  fmt-import:
+    kind: import_spec
+    has:
+      field: path
+      regex: '^["`]fmt["`]$'
+  log-import:
+    kind: import_spec
+    has:
+      field: path
+      regex: '^["`]log["`]$'
+  slog-import:
+    kind: import_spec
+    has:
+      field: path
+      regex: '^["`]log/slog["`]$'
+rule:
+  any:
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: identifier
+            regex: '^(print|println)$'
+            pattern: $FN
+        - not:
+            inside:
+              kind: source_file
+              stopBy: end
+              has:
+                kind: function_declaration
+                stopBy: end
+                has:
+                  field: name
+                  pattern: $FN
+    - kind: call_expression
+      has:
+        field: function
+        regex: '^(fmt\.(Print|Printf|Println)|log\.(Print|Printf|Println|Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln|Output|SetOutput|SetFlags|SetPrefix|Default)|slog\.(Debug|DebugContext|Info|InfoContext|Warn|WarnContext|Error|ErrorContext|Log|LogAttrs|Default|SetDefault))$'
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: selector_expression
+            all:
+              - has:
+                  field: operand
+                  pattern: $PKG
+              - has:
+                  field: field
+                  regex: '^(Print|Printf|Println)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: fmt-import
+              has:
+                field: name
+                pattern: $PKG
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: identifier
+            regex: '^(Print|Printf|Println)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: fmt-import
+              has:
+                field: name
+                kind: dot
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: selector_expression
+            all:
+              - has:
+                  field: operand
+                  pattern: $PKG
+              - has:
+                  field: field
+                  regex: '^(Print|Printf|Println|Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln|Output|SetOutput|SetFlags|SetPrefix|Default)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: log-import
+              has:
+                field: name
+                pattern: $PKG
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: identifier
+            regex: '^(Print|Printf|Println|Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln|Output|SetOutput|SetFlags|SetPrefix|Default)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: log-import
+              has:
+                field: name
+                kind: dot
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: selector_expression
+            all:
+              - has:
+                  field: operand
+                  pattern: $PKG
+              - has:
+                  field: field
+                  regex: '^(Debug|DebugContext|Info|InfoContext|Warn|WarnContext|Error|ErrorContext|Log|LogAttrs|Default|SetDefault)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: slog-import
+              has:
+                field: name
+                pattern: $PKG
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: identifier
+            regex: '^(Debug|DebugContext|Info|InfoContext|Warn|WarnContext|Error|ErrorContext|Log|LogAttrs|Default|SetDefault)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: slog-import
+              has:
+                field: name
+                kind: dot

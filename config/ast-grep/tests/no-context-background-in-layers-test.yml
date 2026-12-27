@@ -1,0 +1,62 @@
+id: no-context-background-in-layers
+valid:
+  - |
+    package app
+
+    import "context"
+
+    func derive(ctx context.Context) (context.Context, context.CancelFunc) {
+        return context.WithCancel(ctx)
+    }
+  - |
+    package domain
+
+    func Background() int {
+        return 1
+    }
+
+    func value() int {
+        return Background()
+    }
+invalid:
+  - |
+    package app
+
+    import "context"
+
+    func root() context.Context {
+        return context.Background()
+    }
+  - |
+    package domain
+
+    import c "context"
+
+    func root() c.Context {
+        return c.TODO()
+    }
+  - |
+    package app
+
+    import . "context"
+
+    func root() Context {
+        return Background()
+    }
+  - |
+    package domain
+
+    import (
+        "errors"
+        "context"
+    )
+
+    func root() (context.Context, error) {
+        return context.TODO(), errors.New("missing")
+    }
+  - |
+    package app
+
+    func root() context.Context {
+        return context.Background()
+    }

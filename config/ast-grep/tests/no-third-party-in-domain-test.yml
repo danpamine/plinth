@@ -1,0 +1,62 @@
+id: no-third-party-in-domain
+valid:
+  - |
+    package domain
+
+    import "strings"
+
+    func trim(s string) string {
+        return strings.TrimSpace(s)
+    }
+  - |
+    package domain
+
+    import "encoding/json"
+
+    func encode(v any) ([]byte, error) {
+        return json.Marshal(v)
+    }
+  - |
+    package domain
+
+    import "plinth/internal/domain/item"
+
+    func name() string {
+        return item.Name
+    }
+invalid:
+  - |
+    package domain
+
+    import "example.com/lib"
+
+    func call() {
+        lib.Run()
+    }
+  - |
+    package domain
+
+    import l "github.com/acme/lib"
+
+    func call() {
+        l.Run()
+    }
+  - |
+    package domain
+
+    import . "golang.org/x/sync/errgroup"
+
+    func call() Group {
+        return Group{}
+    }
+  - |
+    package domain
+
+    import (
+        "strings"
+        "gopkg.in/yaml.v3"
+    )
+
+    func decode(s string) error {
+        return yaml.Unmarshal([]byte(strings.TrimSpace(s)), nil)
+    }

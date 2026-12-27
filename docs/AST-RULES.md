@@ -16,6 +16,9 @@ when an entry has no rule file, or when an entry has no reason.
   `//go:` directive, an `Example` output block and a one-line `// why:`
   comment of at most 100 characters stay, the last for a constraint the code
   cannot show. A TODO becomes an open issue.
+- `no-context-background-in-layers`: Domain and app never create root
+  contexts with `context.Background` or `context.TODO` (ADR-010). Accept
+  `ctx` from the caller.
 - `no-coverage-hiding`: Coverage is 100% with no exclusion annotations. Do
   not hide code from the report (ER-005).
 - `no-curl-pipe-shell`: Piping a download into a shell runs code nobody
@@ -24,8 +27,12 @@ when an entry has no rule file, or when an entry has no reason.
   returns, not at the end of the iteration. Move the body into a function.
 - `no-error-string-compare`: Do not compare error text. Use `errors.Is` or
   `errors.As` with a sentinel or a typed error.
+- `no-filesystem-or-process-in-layers`: No file-system or process access in
+  domain and app. Put it in `internal/adapters` (ADR-010).
 - `no-fs-in-layers`: No file-system I/O in domain and application. File
   access belongs in the CLI adapter (ADR-001).
+- `no-global-rand-in-layers`: Domain and app never draw from a global random
+  generator (ADR-010, R-017). Inject the generator.
 - `no-hash-collections-in-layers`: `HashMap` and `HashSet` iterate in an
   unstable order, which breaks deterministic output. Use `BTreeMap`,
   `BTreeSet` or a `Vec`.
@@ -39,8 +46,15 @@ when an entry has no rule file, or when an entry has no reason.
 - `no-init-func`: No `init` function. Build state in the composition root.
 - `no-lint-suppression`: No lint suppression of any kind (ER-005). Fix the
   cause.
+- `no-map-range-in-layers`: Map iteration order is random in Go, which breaks
+  byte-identical output (R-017). Sort the keys first with
+  `slices.Sorted(maps.Keys(m))`.
 - `no-naked-goroutine`: Goroutines belong in adapters only. Start them from
   `internal/adapters` and give the caller a way to stop and wait.
+- `no-net-in-layers`: No network access in domain and app. Put it in
+  `internal/adapters` (ADR-010).
+- `no-os-env-in-layers`: Domain and app never read or write environment
+  variables (ADR-010). Read them in `internal/adapters` and pass them in.
 - `no-package-level-mutable-state`: No package-level mutable state. Keep the
   value in a struct or pass it in. Blank-identifier (`_`) interface checks,
   sentinel errors (`errors.New`), compiled regular expressions
@@ -48,6 +62,9 @@ when an entry has no rule file, or when an entry has no reason.
   `version` variable in `package main` are allowed.
 - `no-panic-in-internal`: No panic under `internal/`. Return an error
   wrapped with `%w`.
+- `no-print-or-global-log-in-layers`: No `print`, `println`, `fmt.Print*` or
+  global `log`/`slog` calls in domain and app (ADR-010). Return values or
+  inject a logger.
 - `no-process-in-layers`: No process spawning in domain and application.
   Processes belong in the CLI adapter (ADR-001).
 - `no-pull-request-target-checkout`: A `pull_request_target` workflow runs
@@ -61,8 +78,10 @@ when an entry has no rule file, or when an entry has no reason.
   clock (ER-004). Inject the clock.
 - `no-secrets-in-logs`: Never log a password, token or secret (ER-009).
   Remove the field from the log call.
-- `no-system-clock-in-layers`: Domain and application never read the system
-  clock (ADR-001, ER-004). Inject the clock.
+- `no-system-clock-in-layers`: Domain and app never read the system clock or
+  use real timers (ADR-010, ER-004). Inject the clock.
+- `no-third-party-in-domain`: `internal/domain` never imports third-party
+  modules. Keep the domain pure (ADR-010).
 - `no-thread-local`: `thread_local!` is hidden global state. Pass the context
   explicitly so behavior stays deterministic and testable.
 - `no-thread-rng-in-layers`: Domain and application never draw from a global
