@@ -1,0 +1,17 @@
+id: no-net-in-layers
+language: go
+severity: error
+message: 'No network access in domain and app. Put it in internal/adapters.'
+files:
+  - 'internal/domain/**/*.go'
+  - 'internal/app/**/*.go'
+rule:
+  any:
+    - kind: import_spec
+      has:
+        field: path
+        regex: '^["`](net|net/http(/[^"`]*)?|net/rpc(/[^"`]*)?|net/smtp|net/textproto)["`]$'
+    - kind: call_expression
+      has:
+        field: function
+        regex: '^(net\.(Dial|DialTimeout|Listen|ListenPacket|LookupHost|LookupIP|LookupAddr|LookupCNAME|LookupMX|LookupNS|LookupTXT|LookupPort|LookupSRV|ResolveTCPAddr|ResolveUDPAddr|ResolveIPAddr|ResolveUnixAddr)|http\.(Get|Head|Post|PostForm|Do|ListenAndServe|ListenAndServeTLS|Serve|ServeTLS))$'

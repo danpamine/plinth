@@ -1,12 +1,49 @@
 id: no-system-clock-in-layers
-language: rust
+language: go
 severity: error
-message: 'No SystemTime/Instant::now() in domain and application. Inject the clock.'
+message: 'No system clock or timers in domain and app. Inject the clock.'
 files:
-  - 'crates/domain/**'
-  - 'crates/app/**'
+  - 'internal/domain/**/*.go'
+  - 'internal/app/**/*.go'
+utils:
+  time-import:
+    kind: import_spec
+    has:
+      field: path
+      regex: '^["`]time["`]$'
 rule:
-  kind: call_expression
-  has:
-    field: function
-    regex: '(^|::)(SystemTime|Instant)::now$'
+  any:
+    - kind: selector_expression
+      regex: '^time\.(Now|Since|Until|Sleep|After|AfterFunc|Tick|NewTimer|NewTicker)$'
+    - kind: selector_expression
+      all:
+        - has:
+            field: operand
+            pattern: $PKG
+        - has:
+            field: field
+            regex: '^(Now|Since|Until|Sleep|After|AfterFunc|Tick|NewTimer|NewTicker)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: time-import
+              has:
+                field: name
+                pattern: $PKG
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: identifier
+            regex: '^(Now|Since|Until|Sleep|After|AfterFunc|Tick|NewTimer|NewTicker)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: time-import
+              has:
+                field: name
+                kind: dot

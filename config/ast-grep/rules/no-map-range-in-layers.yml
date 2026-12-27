@@ -1,0 +1,138 @@
+id: no-map-range-in-layers
+language: go
+severity: error
+message: 'Do not range over a map in domain and app: map order is random. Sort the keys first with slices.Sorted(maps.Keys(m)).'
+files:
+  - 'internal/domain/**/*.go'
+  - 'internal/app/**/*.go'
+ignores:
+  - '**/*_test.go'
+utils:
+  maps-import:
+    kind: import_spec
+    has:
+      field: path
+      regex: '^["`]maps["`]$'
+  map-expr:
+    any:
+      - kind: composite_literal
+        has:
+          field: type
+          kind: map_type
+      - kind: call_expression
+        all:
+          - has:
+              field: function
+              regex: '^make$'
+          - has:
+              field: arguments
+              has:
+                kind: map_type
+  enclosing-func:
+    any:
+      - kind: function_declaration
+      - kind: method_declaration
+      - kind: func_literal
+rule:
+  kind: range_clause
+  any:
+    - has:
+        field: right
+        matches: map-expr
+    - has:
+        field: right
+        kind: call_expression
+        has:
+          field: function
+          regex: '^maps\.(Keys|Values|All)$'
+    - has:
+        field: right
+        kind: call_expression
+        all:
+          - has:
+              field: function
+              kind: selector_expression
+              all:
+                - has:
+                    field: operand
+                    pattern: $PKG
+                - has:
+                    field: field
+                    regex: '^(Keys|Values|All)$'
+          - inside:
+              kind: source_file
+              stopBy: end
+              has:
+                stopBy: end
+                matches: maps-import
+                has:
+                  field: name
+                  pattern: $PKG
+    - has:
+        field: right
+        kind: call_expression
+        all:
+          - has:
+              field: function
+              kind: identifier
+              regex: '^(Keys|Values|All)$'
+          - inside:
+              kind: source_file
+              stopBy: end
+              has:
+                stopBy: end
+                matches: maps-import
+                has:
+                  field: name
+                  kind: dot
+    - all:
+        - has:
+            field: right
+            kind: identifier
+            pattern: $M
+        - inside:
+            stopBy: end
+            matches: enclosing-func
+            has:
+              stopBy: end
+              any:
+                - kind: parameter_declaration
+                  all:
+                    - has:
+                        kind: identifier
+                        pattern: $M
+                    - has:
+                        field: type
+                        kind: map_type
+                - kind: var_spec
+                  all:
+                    - has:
+                        kind: identifier
+                        pattern: $M
+                    - any:
+                        - has:
+                            field: type
+                            kind: map_type
+                        - all:
+                            - has:
+                                field: value
+                                has:
+                                  matches: map-expr
+                            - not:
+                                has:
+                                  kind: identifier
+                                  follows:
+                                    kind: identifier
+                                    stopBy: end
+                - kind: short_var_declaration
+                  all:
+                    - has:
+                        field: left
+                        regex: '^[A-Za-z_][A-Za-z0-9_]*$'
+                        has:
+                          kind: identifier
+                          pattern: $M
+                    - has:
+                        field: right
+                        has:
+                          matches: map-expr

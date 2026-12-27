@@ -1,0 +1,17 @@
+id: no-filesystem-or-process-in-layers
+language: go
+severity: error
+message: 'No file-system or process access in domain and app. Put it in internal/adapters.'
+files:
+  - 'internal/domain/**/*.go'
+  - 'internal/app/**/*.go'
+rule:
+  any:
+    - kind: import_spec
+      has:
+        field: path
+        regex: '^["`](os(/exec|/signal|/user)?|io/ioutil|path/filepath|syscall|embed|plugin)["`]$'
+    - kind: call_expression
+      has:
+        field: function
+        regex: '^(os\.(ReadFile|WriteFile|Open|OpenFile|OpenRoot|Create|CreateTemp|Mkdir|MkdirAll|MkdirTemp|Remove|RemoveAll|Rename|Stat|Lstat|ReadDir|Readlink|Symlink|Link|Chmod|Chown|Chdir|Getwd|DirFS|Exit|StartProcess|FindProcess)|exec\.(Command|CommandContext)|filepath\.(Abs|EvalSymlinks|Glob|Walk|WalkDir)|syscall\.(Open|Exec|ForkExec|StartProcess|Unlink|Rmdir|Mkdir|Rename|Chmod|Chown|Chdir|Getwd|Getpid))$'

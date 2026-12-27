@@ -1,0 +1,86 @@
+id: no-os-env-in-layers
+valid:
+  - |
+    package domain
+
+    func home(env Env) string {
+        return env.Getenv("HOME")
+    }
+  - |
+    package app
+
+    func lookup(env Env, key string) (string, bool) {
+        return env.LookupEnv(key)
+    }
+  - |
+    package domain
+
+    func Getenv(key string) string {
+        return key
+    }
+
+    func home() string {
+        return Getenv("HOME")
+    }
+invalid:
+  - |
+    package domain
+
+    import "os"
+
+    func home() string {
+        return os.Getenv("HOME")
+    }
+  - |
+    package app
+
+    import e "os"
+
+    func home() string {
+        return e.Getenv("HOME")
+    }
+  - |
+    package domain
+
+    import . "os"
+
+    func home() string {
+        return Getenv("HOME")
+    }
+  - |
+    package app
+
+    import (
+        "strings"
+        "os"
+    )
+
+    func home() (string, bool) {
+        return os.LookupEnv(strings.ToUpper("home"))
+    }
+  - |
+    package domain
+
+    func home() string {
+        return os.Getenv("HOME")
+    }
+  - |
+    package app
+
+    func vars() []string {
+        return os.Environ()
+    }
+  - |
+    package domain
+
+    func home() (string, error) {
+        return os.UserHomeDir()
+    }
+  - |
+    package app
+
+    import s "syscall"
+
+    func home() (string, bool) {
+        return s.Getenv("HOME")
+    }

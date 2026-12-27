@@ -1,0 +1,108 @@
+id: no-print-or-global-log-in-layers
+valid:
+  - |
+    package domain
+
+    import "fmt"
+
+    func label(name string) string {
+        return fmt.Sprintf("name=%s", name)
+    }
+  - |
+    package app
+
+    import (
+        "fmt"
+        "io"
+    )
+
+    func write(w io.Writer, name string) error {
+        _, err := fmt.Fprintf(w, "name=%s", name)
+        return err
+    }
+  - |
+    package app
+
+    func record(log Logger) {
+        log.Info("created")
+    }
+  - |
+    package domain
+
+    func print(s string) string {
+        return s
+    }
+
+    func show() string {
+        return print("ok")
+    }
+invalid:
+  - |
+    package domain
+
+    func show() {
+        println("debug")
+    }
+  - |
+    package app
+
+    func show() {
+        print("debug")
+    }
+  - |
+    package domain
+
+    import "fmt"
+
+    func show() {
+        fmt.Println("debug")
+    }
+  - |
+    package app
+
+    import f "fmt"
+
+    func show() {
+        f.Printf("%s", "debug")
+    }
+  - |
+    package domain
+
+    import . "fmt"
+
+    func show() {
+        Print("debug")
+    }
+  - |
+    package app
+
+    import (
+        "strings"
+        "log"
+    )
+
+    func show(msg string) {
+        log.Println(strings.TrimSpace(msg))
+    }
+  - |
+    package domain
+
+    import s "log/slog"
+
+    func show() {
+        s.Info("created")
+    }
+  - |
+    package app
+
+    import . "log/slog"
+
+    func show() {
+        Error("failed")
+    }
+  - |
+    package domain
+
+    func show() {
+        log.Fatal("boom")
+    }

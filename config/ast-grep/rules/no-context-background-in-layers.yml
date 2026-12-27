@@ -1,0 +1,55 @@
+id: no-context-background-in-layers
+language: go
+severity: error
+message: 'No context.Background or context.TODO in domain and app. Accept ctx from the caller.'
+files:
+  - 'internal/domain/**/*.go'
+  - 'internal/app/**/*.go'
+utils:
+  context-import:
+    kind: import_spec
+    has:
+      field: path
+      regex: '^["`]context["`]$'
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        regex: '^context\.(Background|TODO)$'
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: selector_expression
+            all:
+              - has:
+                  field: operand
+                  pattern: $PKG
+              - has:
+                  field: field
+                  regex: '^(Background|TODO)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: context-import
+              has:
+                field: name
+                pattern: $PKG
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: identifier
+            regex: '^(Background|TODO)$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: context-import
+              has:
+                field: name
+                kind: dot

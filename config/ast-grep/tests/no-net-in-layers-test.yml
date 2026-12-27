@@ -1,0 +1,76 @@
+id: no-net-in-layers
+valid:
+  - |
+    package domain
+
+    import "net/url"
+
+    func parse(raw string) (*url.URL, error) {
+        return url.Parse(raw)
+    }
+  - |
+    package app
+
+    import "strings"
+
+    func host(s string) string {
+        return strings.ToLower(s)
+    }
+invalid:
+  - |
+    package domain
+
+    import "net"
+
+    func dial(addr string) (net.Conn, error) {
+        return net.Dial("tcp", addr)
+    }
+  - |
+    package app
+
+    import n "net"
+
+    func dial(addr string) (n.Conn, error) {
+        return n.Dial("tcp", addr)
+    }
+  - |
+    package domain
+
+    import . "net/http"
+
+    func fetch(raw string) (*Response, error) {
+        return Get(raw)
+    }
+  - |
+    package app
+
+    import (
+        "strings"
+        "net/http"
+    )
+
+    func fetch(raw string) (*http.Response, error) {
+        return http.Get(strings.TrimSpace(raw))
+    }
+  - |
+    package domain
+
+    import "net/smtp"
+
+    func send(addr string) error {
+        return smtp.SendMail(addr, nil, "", nil, nil)
+    }
+  - |
+    package app
+
+    func dial(addr string) error {
+        _, err := net.Dial("tcp", addr)
+        return err
+    }
+  - |
+    package domain
+
+    func fetch(raw string) error {
+        _, err := http.Get(raw)
+        return err
+    }
