@@ -275,6 +275,242 @@ printf 'not a valid go.mod\n' >"$bad_gomod/go.mod"
 expect_fail 'an invalid go.mod fails' \
   "$bad_gomod" 'go mod edit -json failed'
 
+write_entry() {
+  local name=$1 skip=$2 empty=$3 field
+  printf '### %s\n\n' "$name"
+  for field in Solves 'Why not the standard library' 'Maintenance cost' Reason; do
+    [[ $field == "$skip" ]] && continue
+    if [[ $field == "$empty" ]]; then
+      printf -- '- **%s**:   \n' "$field"
+    else
+      printf -- '- **%s**: fixture.\n' "$field"
+    fi
+  done
+  printf '\n'
+}
+
+write_registry_custom() {
+  local dir=$1 mod_skip=$2 mod_empty=$3 tool_skip=$4 tool_empty=$5
+  {
+    printf '# Dependencies\n\n## Go modules\n\n'
+    write_entry example.com/alpha "$mod_skip" "$mod_empty"
+    printf '## Tools\n\n'
+    write_entry alpha "$tool_skip" "$tool_empty"
+  } >"$dir/docs/DEPENDENCIES.md"
+}
+
+expect_fail_all() {
+  local name=$1 fixture=$2 first=$3 second=$4
+  if PROJECT_ROOT=$fixture bash "$step" >"$tmp/out.log" 2>&1; then
+    bad "$name: expected a failure"
+  elif grep -Fq -- "$first" "$tmp/out.log" &&
+    grep -Fq -- "$second" "$tmp/out.log"; then
+    ok "$name"
+  else
+    bad "$name: output does not name '$first' and '$second'"
+    sed 's/^/    /' "$tmp/out.log" >&2
+  fi
+}
+
+slug_field() {
+  printf '%s' "$1" | tr '[:upper:] ' '[:lower:]-'
+}
+
+for field in Solves 'Why not the standard library' 'Maintenance cost' Reason; do
+  slug=$(slug_field "$field")
+
+  mod_missing=$tmp/mod-missing-$slug
+  new_fixture "$mod_missing"
+  write_registry_custom "$mod_missing" "$field" '' '' ''
+  expect_fail_all "module entry missing '$field' fails and names both" \
+    "$mod_missing" 'example.com/alpha' "$field"
+
+  tool_missing=$tmp/tool-missing-$slug
+  new_fixture "$tool_missing"
+  write_registry_custom "$tool_missing" '' '' "$field" ''
+  expect_fail_all "tool entry missing '$field' fails and names both" \
+    "$tool_missing" 'alpha' "$field"
+
+  mod_empty=$tmp/mod-empty-$slug
+  new_fixture "$mod_empty"
+  write_registry_custom "$mod_empty" '' "$field" '' ''
+  expect_fail_all "module entry with empty '$field' fails and names both" \
+    "$mod_empty" 'example.com/alpha' "$field"
+
+  tool_empty=$tmp/tool-empty-$slug
+  new_fixture "$tool_empty"
+  write_registry_custom "$tool_empty" '' '' '' "$field"
+  expect_fail_all "tool entry with empty '$field' fails and names both" \
+    "$tool_empty" 'alpha' "$field"
+done
+
+multiline_field=$tmp/multiline-field
+new_fixture "$multiline_field"
+cat >"$multiline_field/docs/DEPENDENCIES.md" <<'EOF'
+# Dependencies
+
+## Go modules
+
+### example.com/alpha
+
+- **Solves**:
+  fixture continued on the next indented line.
+- **Why not the standard library**: fixture
+  wrapped across two lines.
+- **Maintenance cost**: fixture.
+- **Reason**: fixture.
+
+## Tools
+
+### alpha
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**:
+  fixture.
+- **Reason**: fixture.
+EOF
+expect_pass 'indented continuation text satisfies a field' "$multiline_field"
+
+unindented_after_empty=$tmp/unindented-after-empty
+new_fixture "$unindented_after_empty"
+cat >"$unindented_after_empty/docs/DEPENDENCIES.md" <<'EOF'
+# Dependencies
+
+## Go modules
+
+### example.com/alpha
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+- **Reason**:
+
+Unindented paragraph is not the field value.
+
+## Tools
+
+### alpha
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+- **Reason**: fixture.
+EOF
+expect_fail_all 'empty field before unindented paragraph fails' \
+  "$unindented_after_empty" 'example.com/alpha' 'Reason'
+
+fenced_headings=$tmp/fenced-headings
+new_fixture "$fenced_headings"
+cat >"$fenced_headings/docs/DEPENDENCIES.md" <<'EOF'
+# Dependencies
+
+## Go modules
+
+```markdown
+## Tools
+### example.com/fenced-module
+```
+
+### example.com/alpha
+
+- **Solves**: fixture.
+```markdown
+### example.com/inside-entry
+```
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+- **Reason**: fixture.
+
+## Tools
+
+~~~markdown
+### fenced-tool
+~~~
+
+### alpha
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+- **Reason**: fixture.
+
+## Notes
+
+### not-an-entry
+
+No fields under another section.
+EOF
+expect_pass 'headings inside fences and other sections are ignored' \
+  "$fenced_headings"
+
+fenced_only=$tmp/fenced-only
+new_fixture "$fenced_only"
+cat >>"$fenced_only/go.mod" <<'EOF'
+
+require example.com/fenced-only v1.0.0
+EOF
+cat >"$fenced_only/docs/DEPENDENCIES.md" <<'EOF'
+# Dependencies
+
+## Go modules
+
+### example.com/alpha
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+- **Reason**: fixture.
+
+```markdown
+### example.com/fenced-only
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+- **Reason**: fixture.
+```
+
+## Tools
+
+### alpha
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+- **Reason**: fixture.
+EOF
+expect_fail 'a module heading only inside a fence does not register it' \
+  "$fenced_only" "module 'example.com/fenced-only'"
+
+fenced_field=$tmp/fenced-field
+new_fixture "$fenced_field"
+cat >"$fenced_field/docs/DEPENDENCIES.md" <<'EOF'
+# Dependencies
+
+## Go modules
+
+### example.com/alpha
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+```markdown
+- **Reason**: fake field inside a fence.
+```
+
+## Tools
+
+### alpha
+
+- **Solves**: fixture.
+- **Why not the standard library**: fixture.
+- **Maintenance cost**: fixture.
+- **Reason**: fixture.
+EOF
+expect_fail_all 'a field only inside a fenced code block does not satisfy it' \
+  "$fenced_field" 'example.com/alpha' 'Reason'
+
 expect_pass 'the plinth registry matches the repository' "$root"
 
 runner=$(tr '\n' ' ' <"$root/.devsecops/runner.sh")
