@@ -1,0 +1,63 @@
+id: no-real-sleep
+valid:
+  - |
+    package app
+
+    import "time"
+
+    func wait(clock Clock) {
+        clock.Advance(time.Second)
+    }
+  - |
+    package app
+
+    func Sleep(int) {}
+
+    func wait() {
+        Sleep(1)
+    }
+invalid:
+  - |
+    package app
+
+    import "time"
+
+    func wait() {
+        time.Sleep(time.Second)
+    }
+  - |
+    package app_test
+
+    import (
+        "testing"
+        "time"
+    )
+
+    func TestRun(t *testing.T) {
+        time.Sleep(10 * time.Millisecond)
+        t.Fatal("done")
+    }
+  - |
+    package app_test
+
+    import (
+        "testing"
+        clock "time"
+    )
+
+    func TestRun(t *testing.T) {
+        clock.Sleep(clock.Second)
+        t.Fatal("done")
+    }
+  - |
+    package app_test
+
+    import (
+        "testing"
+        . "time"
+    )
+
+    func TestRun(t *testing.T) {
+        Sleep(Second)
+        t.Fatal("done")
+    }

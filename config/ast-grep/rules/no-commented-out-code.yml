@@ -1,11 +1,7 @@
 id: no-commented-out-code
-language: rust
+language: go
 severity: error
-message: 'No commented-out code. Delete it or reference an issue (#123).'
-files:
-  - 'crates/**'
+message: 'Delete commented-out code. Git keeps the history.'
 rule:
-  kind: line_comment
-  regex: '^//[^/!]\s*(let|fn|pub|use|struct|enum|impl|mod|if|for|while|match|return)\b.*[;{}]\s*$'
-  not:
-    regex: '#[0-9]+'
+  kind: comment
+  regex: '^// ?(if .*\{|for .*\{|func .*\{|switch .*\{|return|return [^ ]+(, [^ ]+)*|\}|[A-Za-z_][A-Za-z0-9_.]*\(.*\)|[A-Za-z_][A-Za-z0-9_.]*(, [A-Za-z_][A-Za-z0-9_.]*)* :?= .*)$'

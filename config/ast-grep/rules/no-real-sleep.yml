@@ -1,0 +1,57 @@
+id: no-real-sleep
+language: go
+severity: error
+message: 'No real sleep in the domain or app layers or in tests (ER-004). Use an injected clock or a channel.'
+files:
+  - 'internal/domain/**/*.go'
+  - 'internal/app/**/*.go'
+  - '**/*_test.go'
+utils:
+  time-import:
+    kind: import_spec
+    has:
+      field: path
+      regex: '^["`]time["`]$'
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: selector_expression
+        regex: '^time\.Sleep$'
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: selector_expression
+            all:
+              - has:
+                  field: operand
+                  pattern: $PKG
+              - has:
+                  field: field
+                  regex: '^Sleep$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: time-import
+              has:
+                field: name
+                pattern: $PKG
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: identifier
+            regex: '^Sleep$'
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: time-import
+              has:
+                field: name
+                kind: dot

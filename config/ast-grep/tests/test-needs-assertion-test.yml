@@ -1,13 +1,23 @@
 id: test-needs-assertion
 valid:
   - |
-    #[test]
-    fn works() { assert_eq!(1, 1); }
+    func TestRun(t *testing.T) {
+        if got := run(); got != want {
+            t.Fatalf("got %v", got)
+        }
+    }
   - |
-    #[test]
-    #[should_panic]
-    fn panics() { panic!("boom"); }
+    func TestRun(t *testing.T) {
+        mustEqual(t, run(), want)
+    }
+  - |
+    func TestRun(t *testing.T) {
+        t.Run("sub", func(t *testing.T) {
+            t.Fatal("boom")
+        })
+    }
 invalid:
   - |
-    #[test]
-    fn does_nothing() { let _ = 1; }
+    func TestRun(t *testing.T) {
+        run()
+    }

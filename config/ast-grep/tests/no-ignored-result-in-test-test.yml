@@ -1,14 +1,39 @@
 id: no-ignored-result-in-test
 valid:
   - |
-    #[test]
-    fn t() {
-        let value = run();
-        assert!(value.is_ok());
+    func TestRun(t *testing.T) {
+        got, err := run()
+        if err != nil || got != 1 {
+            t.Fatal(err)
+        }
+    }
+  - |
+    func TestRun(t *testing.T) {
+        if _, err := run(); err == nil {
+            t.Fatal("want error")
+        }
     }
 invalid:
   - |
-    #[test]
-    fn t() {
-        let _ = run();
+    func TestRun(t *testing.T) {
+        _ = run()
+    }
+  - |
+    func TestRun(t *testing.T) {
+        got, _ := run()
+        use(got)
+    }
+  - |
+    func TestRun(t *testing.T) {
+        _, _ = run()
+    }
+  - |
+    func TestRun(t *testing.T) {
+        _, _ := run()
+    }
+  - |
+    func TestRun(t *testing.T) {
+        var got int
+        got, _ = run()
+        use(got)
     }

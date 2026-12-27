@@ -1,9 +1,33 @@
 id: no-ignored-test
-language: rust
+language: go
 severity: error
-message: 'No ignored test. Fix it or delete it.'
-files:
-  - 'crates/**'
+message: 'No skipped tests (ER-005). Fix the test or delete it.'
+utils:
+  always-true:
+    any:
+      - pattern: 'true'
+      - pattern: '!false'
+      - pattern: '$X == $X'
 rule:
-  kind: attribute_item
-  regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: selector_expression
+        regex: '^(t|tb|b|f)\.(Skip|Skipf|SkipNow)$'
+    - kind: if_statement
+      all:
+        - has:
+            field: condition
+            matches: always-true
+        - has:
+            field: consequence
+            has:
+              kind: return_statement
+              stopBy: end
+        - inside:
+            stopBy: end
+            kind: function_declaration
+            has:
+              field: name
+              regex: '^(Test|Benchmark|Fuzz)'

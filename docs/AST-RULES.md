@@ -40,9 +40,10 @@ when an entry has no rule file, or when an entry has no reason.
   Check it, wrap it with `%w` or return it.
 - `no-ignored-result-in-test-files`: In the integration tests folder,
   `let _ =` swallows a `Result` and hides a failure. Assert on it or use `?`.
-- `no-ignored-result-in-test`: In test code, `let _ =` swallows a `Result`
-  and hides a failure. Assert on it or use `?`.
-- `no-ignored-test`: No skipped tests (ER-005). Fix the test or delete it.
+- `no-ignored-result-in-test`: In test code, discarding a return value with
+  `_` hides a failure. Check or assert on the result.
+- `no-ignored-test`: No skipped tests via `t.Skip` or an always-true condition
+  (ER-005). Fix the test or delete it.
 - `no-init-func`: No `init` function. Build state in the composition root.
 - `no-lint-suppression`: No lint suppression of any kind (ER-005). Fix the
   cause.
@@ -70,6 +71,10 @@ when an entry has no rule file, or when an entry has no reason.
 - `no-pull-request-target-checkout`: A `pull_request_target` workflow runs
   with secrets and a write token. Checking out pull request code there would
   run untrusted code with those privileges.
+- `no-real-hosts-in-tests`: Tests use local hosts only (ER-004). Use
+  `httptest` or a loopback address instead of a real host URL.
+- `no-real-sleep`: No real sleep in domain, app or tests (ER-004). Inject
+  the clock or wait on a channel.
 - `no-real-time-sleep-in-test-files`: Real waiting in the integration tests
   folder makes tests slow and flaky, and tests never use the real clock
   (ER-004). Inject the clock.
@@ -92,9 +97,9 @@ when an entry has no rule file, or when an entry has no reason.
   variable names. Bash scripts also need `set -o pipefail`, so a failing
   stage of a pipe is not lost. A POSIX `sh` hook cannot rely on `pipefail`.
 - `test-needs-assertion`: A test without an assertion passes whatever the
-  code does. Assert something; `should_panic` counts.
-- `todo-needs-issue-reference`: A TODO or FIXME without an issue reference is
-  never tracked. Name an issue such as `#123`.
+  code does. Call `t.Error`, `t.Fatal`, `t.Run` or a helper that takes `t`.
+- `todo-needs-issue-reference`: A TODO, FIXME or XXX without an issue
+  reference is never tracked. Name an issue such as `#123`.
 - `workflow-action-pinned-by-sha`: A tag or branch can move after review. Pin
   every `uses:` by a full commit SHA to resist supply chain changes.
 - `workflow-least-privilege-permissions`: Declare top-level `permissions` and
