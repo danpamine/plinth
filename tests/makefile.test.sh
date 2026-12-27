@@ -126,6 +126,14 @@ validate_makefile() {
     ok=1
   fi
 
+  for mode in pre-commit pre-push ci; do
+    if grep -Fxq "$mode" <<<"$targets_raw" ||
+      grep -Fxq "$mode" <<<"$phony_raw"; then
+      printf 'validate: forbidden %s target exists\n' "$mode"
+      ok=1
+    fi
+  done
+
   while IFS= read -r target; do
     [[ -n $target ]] || continue
     if ! grep -Fxq "$target" <<<"$phony_raw"; then
@@ -155,11 +163,12 @@ if [[ -f $makefile ]]; then
   help_out=$(make -C "$root" --no-print-directory 2>&1)
   help_rc=$?
   check 'default make target succeeds' "$help_rc" 0
-  for target in help install build run test coverage pre-commit pre-push ci \
-    clean; do
-    assert_contains "help lists $target" "$help_out" "$target"
+  for target in help install build run test coverage clean; do
+    assert_contains "help lists $target" "$help_out" "  $target "
   done
-  assert_not_contains 'help does not list verify' "$help_out" 'verify'
+  for target in verify pre-commit pre-push ci; do
+    assert_not_contains "help does not list $target" "$help_out" "  $target "
+  done
 
   install_n=$(make -C "$root" -n install 2>&1)
   check 'make -n install succeeds' "$?" 0
@@ -202,9 +211,9 @@ if [[ -f $makefile ]]; then
 
   for mode in pre-commit pre-push ci; do
     mode_n=$(make -C "$root" -n "$mode" 2>&1)
-    check "make -n $mode succeeds" "$?" 0
-    assert_contains "$mode runs runner.sh in $mode mode" "$mode_n" \
-      ".devsecops/runner.sh $mode"
+    mode_rc=$?
+    check_failure "make -n $mode fails" "$mode_rc"
+    assert_contains "$mode failure reports no rule" "$mode_n" "$mode"
   done
 
   verify_n=$(make -C "$root" -n verify 2>&1)
