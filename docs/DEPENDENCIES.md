@@ -62,12 +62,11 @@ from its module has no archive and pins the binary only (ADR-008).
 
 ### trivy
 
-- **Solves**: checks the dependencies for known advisories in the
-  `vulnerability` step.
+- **Solves**: nothing since `govulncheck` took over the `vulnerability` step;
+  no step runs it.
 - **Why not the standard library**: it needs an advisory database, which only
   a scanner provides.
-- **Maintenance cost**: a bump updates the lock hashes; the step runs in `ci`
-  only.
+- **Maintenance cost**: a bump updates the lock hashes.
 - **Reason**: issue #10 asks for a dependency vulnerability step. ADR-008
   rejects Trivy in favor of govulncheck; issue #195 removes it from the lock.
 
@@ -93,10 +92,10 @@ from its module has no archive and pins the binary only (ADR-008).
 
 ### cargo-cyclonedx
 
-- **Solves**: writes the CycloneDX SBOM in the `sbom` step.
+- **Solves**: nothing since `cyclonedx-gomod` took over the `sbom` step; no
+  step runs it.
 - **Why not the standard library**: Cargo does not produce an SBOM.
-- **Maintenance cost**: a bump updates the lock hashes; the SBOM self-test
-  checks the output.
+- **Maintenance cost**: a bump updates the lock hashes.
 - **Reason**: issue #10 asks for an SBOM. ADR-008 replaces cargo-cyclonedx
   with cyclonedx-gomod; issue #195 removes it.
 
@@ -111,9 +110,10 @@ from its module has no archive and pins the binary only (ADR-008).
 
 ### cyclonedx-gomod
 
-- **Solves**: writes the CycloneDX SBOM of the Go binary.
+- **Solves**: writes the CycloneDX SBOM of the Go binary in the `sbom` step.
 - **Why not the standard library**: Go does not produce an SBOM.
-- **Maintenance cost**: a bump updates the lock hashes.
+- **Maintenance cost**: a bump updates the lock hashes; the SBOM self-test
+  checks the output.
 - **Reason**: ADR-008 and issue #198.
 
 ### go-licence-detector
