@@ -6,7 +6,7 @@ root=${PROJECT_ROOT:?PROJECT_ROOT is not set}
 cd "$root" || exit 1
 # shellcheck source=../lib/staged.sh
 source "$root/.devsecops/lib/staged.sh"
-staged_skip_unless 'Rust files' '\.rs$' '^sgconfig\.yml$' \
+staged_skip_unless 'Rust files' '\.rs$' '\.go$' '^sgconfig\.yml$' \
   '^config/ast-grep/.*$' '^\.github/workflows/.*$'
 config=config/ast-grep/sgconfig.yml
 rules_dir=config/ast-grep/rules
@@ -59,7 +59,7 @@ if [[ -n $problems ]]; then
 fi
 
 ast-grep test --config "$config" --skip-snapshot-tests || exit 1
-if [[ -d crates || -d .github/workflows ]]; then
+if [[ -d crates || -d cmd || -d internal || -d .github/workflows ]]; then
   # Hidden directories are skipped by default; workflows live in .github.
   ast-grep scan --config "$config" --no-ignore hidden --globs '!.git' . || exit 1
 else
