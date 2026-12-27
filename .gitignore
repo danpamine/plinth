@@ -1,3 +1,6 @@
+# Build output from make build.
+/bin/
+
 # Cargo build output. The workspace builds into one target directory at the
 # root; the SBOM files and the coverage data live inside it.
 /target
