@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Self-test for docs/reviews/v0.0.4.md: every finding has a severity, the
 # owner's verdict and either the commit that fixes it or a follow-up with its
-# milestone. A follow-up the owner has not opened yet says "not yet filed".
-# Every Rust AST rule that v0.0.4 deleted is accounted for.
+# milestone. F-01 to F-12 name the issues the owner filed, #276 to #287, and
+# F-13 has a fix instead. Every Rust AST rule that v0.0.4 deleted is accounted
+# for.
 set -u -o pipefail
 LC_ALL=C
 export LC_ALL
@@ -56,7 +57,7 @@ check_finding() {
     return 0
   fi
   check "$finding: follow-up" has_line "$block" \
-    '^- Follow-up: (#[0-9]+|not yet filed)$'
+    "^- Follow-up: #$((275 + 10#${finding#F-}))\$"
   if has_line "$block" '^- Severity: high$'; then
     check "$finding: patch milestone" has_line "$block" \
       '^- Milestone: v0\.0\.5$'
