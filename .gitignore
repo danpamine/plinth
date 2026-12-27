@@ -1,8 +1,8 @@
 # Build output from make build.
 /bin/
 
-# Cargo build output. The workspace builds into one target directory at the
-# root; the SBOM files and the coverage data live inside it.
+# Build output directory. The SBOM files written by the sbom step live
+# inside target/sbom.
 /target
 
 # rumdl writes its lint cache into the project directory.
@@ -11,6 +11,3 @@
 # Personal Claude Code settings. The shared ones are .claude/settings.json.
 .claude/settings.local.json
 CLAUDE.local.md
-
-# rustc dumps a stack trace here when it hits an internal compiler error.
-rustc-ice-*.txt
