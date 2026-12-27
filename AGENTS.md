@@ -164,7 +164,7 @@ approved by the owner:
 
 ## Quality rules
 
-- 100% line coverage on plinth itself, with no exclusion annotations.
+- 100% statement coverage on plinth itself, with no exclusion annotations.
 - No lint suppression of any kind. Lint and `go vet` findings are errors.
 - No comments in Go code, tests included: rename or extract until the code
   says what it does. The exceptions are a `//go:` directive, an `Example`

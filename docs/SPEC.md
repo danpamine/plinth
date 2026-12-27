@@ -87,8 +87,9 @@ check.
 - **Acceptance:** Given `plinth new demo` with the core pack, a literal
   search for `<%` finds nothing in any generated file, and a literal
   search for `@@` finds nothing in any generated file name. The core
-  pack emits no literal `<%`; a future pack that does, through a raw
-  block, is verified by that pack's golden test.
+  pack emits no literal `<%`; `text/template` has no raw block, so a
+  future pack writes a literal `<%` as an action (`<% "<%" %>`) and is
+  verified by that pack's golden test (ADR-011).
 
 ### R-004 — File classes
 
@@ -146,7 +147,10 @@ check.
   local hooks can be skipped or missing. In `pre-commit`, a step that works on
   one kind of file is skipped when no staged file is of that kind, in the core
   pack and in every stack pack; `pre-push` and `ci` never skip for this
-  reason. The secret scan in `pre-commit` reads only the staged content.
+  reason. Separately from that staged-file rule (which `pre-push` and `ci`
+  never apply), a step may also be skipped when none of the paths it declares
+  as inputs changed; `guard` and `secrets` always run. The secret scan in
+  `pre-commit` reads only the staged content.
 - **Acceptance:** Given a generated project, then `make verify` does not exist
   and the runner rejects a `verify` mode. Given the three modes, then no step
   of `pre-commit` is registered in `pre-push`, and `ci` registers every step.
@@ -259,7 +263,7 @@ check.
 
 ### R-023 — Coverage of plinth itself
 
-- **Requirement:** plinth itself requires 100% line coverage, with no
+- **Requirement:** plinth itself requires 100% statement coverage, with no
   exclusion annotations.
 - **Acceptance:** Given a test removed from plinth, then the coverage step
   fails.
@@ -315,12 +319,14 @@ check.
 
 - **Requirement:** Every downloaded tool is pinned in `tools.lock` with two
   sha256 values per tool and platform: one for the downloaded archive and one
-  for the installed binary. GitHub Actions are pinned by full commit SHA.
-  Workflow tokens have the least privilege: `permissions` is declared and
-  read-only unless a job needs more.
-- **Acceptance:** Given a tool with one sha256 value for a platform, an action
-  pinned by a tag or branch, or a workflow without `permissions`, then the
-  pipeline fails.
+  for the installed binary. A tool built from its module has no release archive
+  and is pinned by its binary sha256 alone. GitHub Actions are pinned by full
+  commit SHA. Workflow tokens have the least privilege: `permissions` is
+  declared and read-only unless a job needs more.
+- **Acceptance:** Given a tool with a release archive that has only one sha256
+  value for a platform, an action pinned by a tag or branch, or a workflow
+  without `permissions`, then the pipeline fails. Given a tool built from its
+  module with only a binary sha256 value, then it passes.
 
 ### R-029 — Go pack
 
@@ -393,8 +399,8 @@ plinth generates: those have no architecture imposed by plinth.
   temporary directory and moved into place at the end.
 - **Data model (sketch).**
   - `pack.toml`: `id`, `kind` (a name; `core`, `api` and `web` today),
-    `requires`, `placeholders`, per-file class, optional post-generation
-    notes.
+    `requires`, `placeholders`, per-file class, executable files, empty
+    directories, optional post-generation notes.
   - `versions.toml`: tool and language versions, sha256 per platform for
     downloadable tools, manifest version.
   - `.plinth/lock.toml`: tool version, pack ids and versions, manifest
@@ -419,14 +425,14 @@ plinth generates: those have no architecture imposed by plinth.
   ADR-014; gates follow R-031.
 - **Rules enforced by tooling on plinth itself.** `golangci-lint` with a
   strict configuration, `go vet`, `govulncheck`, zero lint suppression, a
-  pinned Go toolchain, 100% line coverage, no comments in the Go code except a
-  `//go:` directive, an `Example` output block or a one-line `// why:`, and
-  the generic ast-grep rules for Go (no ignored errors, no commented-out code,
-  TODO needs an issue, no ignored tests, no trivial assertions, no secrets in
-  logs, no ignored results or real-time sleeps in tests), plus plinth's own
-  purity rules for `domain` and `app` (no filesystem, process, network,
-  environment, system clock, global randomness or map iteration). Rules that
-  only make sense for one product are not part of plinth.
+  pinned Go toolchain, 100% statement coverage, no comments in the Go code
+  except a `//go:` directive, an `Example` output block or a one-line `// why:`,
+  and the generic ast-grep rules for Go (no ignored errors, no commented-out
+  code, TODO needs an issue, no ignored tests, no trivial assertions, no
+  secrets in logs, no ignored results or real-time sleeps in tests), plus
+  plinth's own purity rules for `domain` and `app` (no filesystem, process,
+  network, environment, system clock, global randomness or map iteration).
+  Rules that only make sense for one product are not part of plinth.
 - **Review plan:** every milestone is a version and has a review issue. The
   architecture-auditor role runs before the release; its report and the
   owner's verdict go to `docs/reviews/`. A finding that is not fixed in the
@@ -488,9 +494,6 @@ moves to the next release.
 - `[NEEDS CLARIFICATION]` Q6: how the manifest refresh runs: a Renovate custom
   manager, or a maintenance subcommand plus a scheduled workflow. Decided in
   v0.5.0.
-- `[NEEDS CLARIFICATION]` Q7: library choices: template engine and pack
-  embedding (ADR-011) and CLI parser (ADR-012). The Markdown linter is decided
-  in ADR-005. Decided when each is first needed.
 - `[NEEDS CLARIFICATION]` Q8: how optional packs for frameworks and datastores
   are selected, for example with a generic `--with <pack>` flag. Decided in the
   Backlog spike.
@@ -574,3 +577,11 @@ moves to the next release.
   - New: R-030 (TypeScript pack), R-031 (Kotlin pack) and R-032 (community
     files and repository settings).
   Closed issues and merged pull requests keep the old ids.
+- 2026-12-27: removed Q7 from section 7 because ADR-005, ADR-011 and ADR-012
+  decided its three parts. R-003 acceptance now says `text/template` has no raw
+  block and a literal `<%` is written as an action (ADR-011). Section 4 lists
+  executable files and empty directories in `pack.toml` (ADR-011). R-023 and
+  section 4 now require 100% statement coverage (ADR-008). R-010 adds
+  input-based skipping with `guard` and `secrets` always running, separate from
+  the staged-file rule that `pre-push` and `ci` never apply. R-028 now pins a
+  tool built from its module by its binary sha256 alone (ADR-008).
