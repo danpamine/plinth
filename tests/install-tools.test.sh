@@ -280,5 +280,49 @@ check_failure 'a missing platform hash fails installation' "$rc"
 assert_contains 'the missing hash is reported' \
   "$(cat "$tmp/missing.log")" 'no sha256 for cargo-deny'
 
+run_install_env() {
+  local log=$1
+  shift
+  : > "$log"
+  mkdir -p "$tmp/tmpdir" || exit 1
+  env -u TOOLS_BIN -u RUNNER_TEMP -u GITHUB_ACTIONS -u GITHUB_PATH \
+    -u XDG_DATA_HOME TMPDIR="$tmp/tmpdir" "$@" \
+    TOOLS_LOCK="$lock" TOOLS_ARCHIVE_DIR="$archives" \
+    BOOTSTRAP_PLATFORM="$platform" PROJECT_ROOT="$fixture" \
+    bash "$script" > "$log" 2>&1
+}
+
+xdg_home=$tmp/xdg-data
+xdg_bin=$xdg_home/plinth/tools/bin
+run_install_env "$tmp/xdg.log" XDG_DATA_HOME="$xdg_home" HOME="$tmp/home"
+rc=$?
+check 'install-tools uses XDG_DATA_HOME outside GitHub Actions' "$rc" 0
+check 'rumdl is installed under XDG_DATA_HOME' \
+  "$([[ -x $xdg_bin/rumdl ]] && printf yes || printf no)" yes
+assert_contains 'install-tools prints the XDG_DATA_HOME directory' \
+  "$(cat "$tmp/xdg.log")" "$xdg_bin"
+
+default_home=$tmp/default-home
+home_bin=$default_home/.local/share/plinth/tools/bin
+run_install_env "$tmp/home.log" HOME="$default_home"
+rc=$?
+check 'install-tools falls back to HOME/.local/share' "$rc" 0
+check 'rumdl is installed under HOME/.local/share' \
+  "$([[ -x $home_bin/rumdl ]] && printf yes || printf no)" yes
+assert_contains 'install-tools prints the HOME/.local/share directory' \
+  "$(cat "$tmp/home.log")" "$home_bin"
+
+runner_temp=$tmp/runner-temp
+gha_bin=$runner_temp/plinth-tools/bin
+gha_path=$tmp/gha-path
+run_install_env "$tmp/gha.log" GITHUB_ACTIONS=true RUNNER_TEMP="$runner_temp" \
+  GITHUB_PATH="$gha_path" HOME="$tmp/gha-home"
+rc=$?
+check 'install-tools keeps RUNNER_TEMP in GitHub Actions' "$rc" 0
+check 'rumdl is installed under RUNNER_TEMP' \
+  "$([[ -x $gha_bin/rumdl ]] && printf yes || printf no)" yes
+assert_contains 'GITHUB_PATH receives RUNNER_TEMP directory' \
+  "$(cat "$gha_path")" "$gha_bin"
+
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
