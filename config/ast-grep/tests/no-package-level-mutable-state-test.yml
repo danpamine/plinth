@@ -1,0 +1,61 @@
+id: no-package-level-mutable-state
+valid:
+  - |
+    var _ Port = (*Adapter)(nil)
+  - |
+    var ErrNotFound = errors.New("not found")
+  - |
+    var (
+        ErrA = errors.New("a")
+        ErrB = errors.New("b")
+    )
+  - |
+    var pattern = regexp.MustCompile("x")
+  - |
+    //go:embed messages/*.yaml
+    var bundles embed.FS
+  - |
+    package main
+
+    var version = "dev"
+  - |
+    func run() {
+        var count int
+        count++
+    }
+  - |
+    const limit = 10
+invalid:
+  - |
+    var limit int
+  - |
+    var names map[string]string
+  - |
+    var bundles embed.FS = load()
+  - |
+    var bundles []embed.FS
+  - |
+    var cache = map[string]int{}
+  - |
+    var counter int
+  - |
+    var (
+        clients []Client
+    )
+  - |
+    var (
+        ErrA = errors.New("a")
+        counter int
+    )
+  - |
+    package app
+
+    var version = "dev"
+  - |
+    package main
+
+    var other = "dev"
+  - |
+    package main
+
+    var version = load()

@@ -1,0 +1,43 @@
+id: no-package-level-mutable-state
+language: go
+severity: error
+message: 'No package-level mutable state. Keep the value in a struct or pass it in. Sentinel errors, compiled regular expressions and interface checks are allowed.'
+files:
+  - 'cmd/**/*.go'
+  - 'internal/**/*.go'
+ignores:
+  - '**/*_test.go'
+rule:
+  kind: var_spec
+  inside:
+    stopBy: end
+    kind: var_declaration
+    inside:
+      kind: source_file
+  not:
+    any:
+      - regex: '^(_\s|\w+\s*=\s*(errors\.New|regexp\.MustCompile)\(|\w+\s+embed\.FS$)'
+      - all:
+          - regex: '^version(\s+string)?\s*='
+          - has:
+              field: value
+              kind: expression_list
+              all:
+                - has:
+                    any:
+                      - kind: interpreted_string_literal
+                      - kind: raw_string_literal
+                - not:
+                    has:
+                      not:
+                        any:
+                          - kind: interpreted_string_literal
+                          - kind: raw_string_literal
+          - inside:
+              stopBy: end
+              kind: source_file
+              has:
+                kind: package_clause
+                has:
+                  kind: package_identifier
+                  regex: '^main$'

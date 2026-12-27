@@ -20,18 +20,34 @@ when an entry has no rule file, or when an entry has no reason.
   not hide code from the report (ER-005).
 - `no-curl-pipe-shell`: Piping a download into a shell runs code nobody
   reviewed or verified. Download the file, check it, then run it.
+- `no-defer-in-loop`: No defer inside a loop: it runs when the function
+  returns, not at the end of the iteration. Move the body into a function.
+- `no-error-string-compare`: Do not compare error text. Use `errors.Is` or
+  `errors.As` with a sentinel or a typed error.
 - `no-fs-in-layers`: No file-system I/O in domain and application. File
   access belongs in the CLI adapter (ADR-001).
 - `no-hash-collections-in-layers`: `HashMap` and `HashSet` iterate in an
   unstable order, which breaks deterministic output. Use `BTreeMap`,
   `BTreeSet` or a `Vec`.
+- `no-ignored-error`: Do not discard an error with the blank identifier.
+  Check it, wrap it with `%w` or return it.
 - `no-ignored-result-in-test-files`: In the integration tests folder,
   `let _ =` swallows a `Result` and hides a failure. Assert on it or use `?`.
 - `no-ignored-result-in-test`: In test code, `let _ =` swallows a `Result`
   and hides a failure. Assert on it or use `?`.
 - `no-ignored-test`: No skipped tests (ER-005). Fix the test or delete it.
+- `no-init-func`: No `init` function. Build state in the composition root.
 - `no-lint-suppression`: No lint suppression of any kind (ER-005). Fix the
   cause.
+- `no-naked-goroutine`: Goroutines belong in adapters only. Start them from
+  `internal/adapters` and give the caller a way to stop and wait.
+- `no-package-level-mutable-state`: No package-level mutable state. Keep the
+  value in a struct or pass it in. Blank-identifier (`_`) interface checks,
+  sentinel errors (`errors.New`), compiled regular expressions
+  (`regexp.MustCompile`), `embed.FS` variables, and a string-literal
+  `version` variable in `package main` are allowed.
+- `no-panic-in-internal`: No panic under `internal/`. Return an error
+  wrapped with `%w`.
 - `no-process-in-layers`: No process spawning in domain and application.
   Processes belong in the CLI adapter (ADR-001).
 - `no-pull-request-target-checkout`: A `pull_request_target` workflow runs

@@ -1,0 +1,14 @@
+id: no-init-func
+language: go
+severity: error
+message: 'No init function. Build state in the composition root.'
+files:
+  - 'cmd/**/*.go'
+  - 'internal/**/*.go'
+ignores:
+  - '**/*_test.go'
+rule:
+  kind: function_declaration
+  has:
+    field: name
+    regex: '^init$'
