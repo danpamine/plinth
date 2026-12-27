@@ -13,8 +13,6 @@
     { "action": "edit", "resource": ".golangci.yml", "effect": "ask" },
     { "action": "edit", "resource": ".github/*", "effect": "ask" },
     { "action": "edit", "resource": "allowed_signers", "effect": "ask" },
-    { "action": "edit", "resource": "rust-toolchain.toml", "effect": "ask" },
-    { "action": "edit", "resource": "deny.toml", "effect": "ask" },
     { "action": "edit", "resource": "LICENSE", "effect": "ask" },
     { "action": "edit", "resource": "OUTPUT-LICENSE.md", "effect": "ask" },
     { "action": "edit", "resource": "CONTRIBUTING.md", "effect": "ask" },

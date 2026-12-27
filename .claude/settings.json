@@ -42,8 +42,6 @@
       "Edit(./.golangci.yml)",
       "Edit(./.github/**)",
       "Edit(./allowed_signers)",
-      "Edit(./rust-toolchain.toml)",
-      "Edit(./deny.toml)",
       "Edit(./LICENSE)",
       "Edit(./OUTPUT-LICENSE.md)",
       "Edit(./CONTRIBUTING.md)",

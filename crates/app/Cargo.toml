@@ -1,8 +1,0 @@
-[package]
-name = "plinth-app"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-
-[dependencies]
-plinth-domain = { path = "../domain", version = "0.1.0" }

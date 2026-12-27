@@ -52,7 +52,7 @@ fixture() {
   shift
   mkdir -p "$dir/config/ast-grep/rules" "$dir/docs" || exit 1
   for id in "$@"; do
-    printf 'id: %s\nlanguage: rust\n' "$id" \
+    printf 'id: %s\nlanguage: go\n' "$id" \
       >"$dir/config/ast-grep/rules/$id.yml"
   done
 }

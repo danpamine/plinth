@@ -82,9 +82,7 @@ reported_version() {
   local name=$1 path=$2
   case $name in
     rumdl | gitleaks | golangci-lint | cyclonedx-gomod) "$path" version ;;
-    ast-grep | trivy | cargo-deny) "$path" --version ;;
-    cargo-llvm-cov) "$path" llvm-cov --version ;;
-    cargo-cyclonedx) "$path" cyclonedx --version ;;
+    ast-grep) "$path" --version ;;
     govulncheck | go-licence-detector)
       go version -m "$path" | awk '$1 == "mod" { print $3 }'
       ;;

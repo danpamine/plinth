@@ -7,8 +7,6 @@ when an entry has no rule file, or when an entry has no reason.
 
 ## Rules
 
-- `no-anyhow-in-layers`: Domain and application return typed errors, so
-  callers can match on them. `anyhow` belongs to the CLI adapter (ADR-001).
 - `no-commented-out-code`: Commented-out code rots and hides intent. Delete
   it or reference an issue (ER-005).
 - `no-comments`: Go code, tests included, says what it does through names
@@ -29,17 +27,10 @@ when an entry has no rule file, or when an entry has no reason.
   `errors.As` with a sentinel or a typed error.
 - `no-filesystem-or-process-in-layers`: No file-system or process access in
   domain and app. Put it in `internal/adapters` (ADR-010).
-- `no-fs-in-layers`: No file-system I/O in domain and application. File
-  access belongs in the CLI adapter (ADR-001).
 - `no-global-rand-in-layers`: Domain and app never draw from a global random
   generator (ADR-010, R-017). Inject the generator.
-- `no-hash-collections-in-layers`: `HashMap` and `HashSet` iterate in an
-  unstable order, which breaks deterministic output. Use `BTreeMap`,
-  `BTreeSet` or a `Vec`.
 - `no-ignored-error`: Do not discard an error with the blank identifier.
   Check it, wrap it with `%w` or return it.
-- `no-ignored-result-in-test-files`: In the integration tests folder,
-  `let _ =` swallows a `Result` and hides a failure. Assert on it or use `?`.
 - `no-ignored-result-in-test`: In test code, discarding a return value with
   `_` hides a failure. Check or assert on the result.
 - `no-ignored-test`: No skipped tests via `t.Skip` or an always-true condition
@@ -66,8 +57,6 @@ when an entry has no rule file, or when an entry has no reason.
 - `no-print-or-global-log-in-layers`: No `print`, `println`, `fmt.Print*` or
   global `log`/`slog` calls in domain and app (ADR-010). Return values or
   inject a logger.
-- `no-process-in-layers`: No process spawning in domain and application.
-  Processes belong in the CLI adapter (ADR-001).
 - `no-pull-request-target-checkout`: A `pull_request_target` workflow runs
   with secrets and a write token. Checking out pull request code there would
   run untrusted code with those privileges.
@@ -75,22 +64,12 @@ when an entry has no rule file, or when an entry has no reason.
   `httptest` or a loopback address instead of a real host URL.
 - `no-real-sleep`: No real sleep in domain, app or tests (ER-004). Inject
   the clock or wait on a channel.
-- `no-real-time-sleep-in-test-files`: Real waiting in the integration tests
-  folder makes tests slow and flaky, and tests never use the real clock
-  (ER-004). Inject the clock.
-- `no-real-time-sleep-in-test`: Real waiting in tests (`thread::sleep`,
-  `time::sleep`) makes them slow and flaky, and tests never use the real
-  clock (ER-004). Inject the clock.
 - `no-secrets-in-logs`: Never log a password, token or secret (ER-009).
   Remove the field from the log call.
 - `no-system-clock-in-layers`: Domain and app never read the system clock or
   use real timers (ADR-010, ER-004). Inject the clock.
 - `no-third-party-in-domain`: `internal/domain` never imports third-party
   modules. Keep the domain pure (ADR-010).
-- `no-thread-local`: `thread_local!` is hidden global state. Pass the context
-  explicitly so behavior stays deterministic and testable.
-- `no-thread-rng-in-layers`: Domain and application never draw from a global
-  random generator (ADR-001). Inject the generator.
 - `no-trivial-assertion`: An assertion that can never fail proves nothing and
   inflates coverage (ER-004, ER-005).
 - `shell-needs-strict-mode`: A shell script without `set -u` hides typos in

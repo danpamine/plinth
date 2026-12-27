@@ -71,11 +71,9 @@ lock_value() {
   ' "$file"
 }
 
-tools=(rumdl ast-grep gitleaks trivy cargo-deny \
-  cargo-llvm-cov cargo-cyclonedx golangci-lint cyclonedx-gomod \
+tools=(rumdl ast-grep gitleaks golangci-lint cyclonedx-gomod
   go-licence-detector govulncheck)
-versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10 2.16.0 1.12.0 \
-  0.11.1 1.11.0)
+versions=(0.3.10 0.51.3 8.30.1 2.16.0 1.12.0 0.11.1 1.11.0)
 platform=x86_64-unknown-linux-gnu
 
 hash_count() {
@@ -111,7 +109,11 @@ if [[ -f $lock ]]; then
     esac
     check "tools.lock records the source of $name" "$source_ok" yes
   done
-  for name in ast-grep cargo-llvm-cov go-licence-detector; do
+  for removed in trivy cargo-deny cargo-llvm-cov cargo-cyclonedx; do
+    check "tools.lock does not pin $removed" \
+      "$(grep -c "^\[tools\.$removed\]$" "$lock")" 0
+  done
+  for name in ast-grep go-licence-detector; do
     check "$name archive hash comes from the release digest" \
       "$(lock_value "tools.$name" source "$lock")" release-digest
   done
@@ -294,14 +296,14 @@ for i in "${!tools[@]}"; do
     "$(cat "$tmp/one-changed.log")" "version mismatch for $name"
 done
 
-printf 'true\n' >> "$all_bin/trivy"
+printf 'true\n' >> "$all_bin/golangci-lint"
 run_all "$tmp/all-tampered.log"
 rc=$?
 check_failure 'a tampered locked tool fails the run' "$rc"
 assert_contains 'the tampered tool is named' \
-  "$(cat "$tmp/all-tampered.log")" 'sha256 mismatch for trivy'
+  "$(cat "$tmp/all-tampered.log")" 'sha256 mismatch for golangci-lint'
 
-write_tool "$all_bin/trivy" 0.76.2
+write_tool "$all_bin/golangci-lint" 2.16.0
 run_all "$tmp/all-intel-mac.log" x86_64-apple-darwin
 rc=$?
 check_failure 'a missing platform hash fails the run' "$rc"

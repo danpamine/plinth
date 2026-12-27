@@ -71,23 +71,14 @@ EOF
 
 write_rule() {
   local dir=$1
-  cat > "$dir/config/ast-grep/rules/no-ignored-test.yml" <<'EOF'
-id: no-ignored-test
-language: rust
-severity: error
-message: 'No ignored tests.'
-files:
-  - 'crates/**'
-rule:
-  kind: attribute_item
-  regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
-EOF
+  cp "$root/config/ast-grep/rules/no-comments.yml" \
+    "$dir/config/ast-grep/rules/" || exit 1
 }
 
 write_test() {
   local dir=$1 valid=$2 invalid=$3
-  cat > "$dir/config/ast-grep/tests/no-ignored-test-test.yml" <<EOF
-id: no-ignored-test
+  cat > "$dir/config/ast-grep/tests/no-comments-test.yml" <<EOF
+id: no-comments
 valid:
   - |
 $valid
@@ -97,22 +88,15 @@ $invalid
 EOF
 }
 
-make_crate() {
+make_module() {
   local dir=$1 body=$2
-  mkdir -p "$dir/crates/domain/src" || exit 1
-  cat > "$dir/Cargo.toml" <<'EOF'
-[workspace]
-members = ["crates/domain"]
-resolver = "2"
+  mkdir -p "$dir/internal/domain" || exit 1
+  cat > "$dir/go.mod" <<'EOF'
+module fixture
+
+go 1.27.5
 EOF
-  cat > "$dir/crates/domain/Cargo.toml" <<'EOF'
-[package]
-name = "plinth-domain"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
-EOF
-  printf '%s\n' "$body" > "$dir/crates/domain/src/lib.rs"
+  printf '%s\n' "$body" > "$dir/internal/domain/sample.go"
 }
 
 run_step() {
@@ -124,13 +108,14 @@ clean=$tmp/clean
 write_config "$clean"
 write_rule "$clean"
 write_test "$clean" \
-  '    #[test]
-    fn works() { assert_eq!(1, 1); }' \
-  '    #[test]
-    #[ignore]
-    fn broken() { assert_eq!(1, 1); }'
-make_crate "$clean" '#[test]
-fn works() { assert_eq!(1, 1); }'
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+make_module "$clean" 'package domain
+
+func Answer() int { return 42 }'
 run_step "$clean" "$tmp/clean.log"
 check 'clean fixture passes' "$?" '0'
 
@@ -138,44 +123,35 @@ violation=$tmp/violation
 write_config "$violation"
 write_rule "$violation"
 write_test "$violation" \
-  '    #[test]
-    fn works() { assert_eq!(1, 1); }' \
-  '    #[test]
-    #[ignore]
-    fn broken() { assert_eq!(1, 1); }'
-make_crate "$violation" '#[test]
-#[ignore]
-fn broken() { assert_eq!(1, 1); }'
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+make_module "$violation" 'package domain
+
+// forbidden comment
+func Answer() int { return 42 }'
 run_step "$violation" "$tmp/violation.log"
 rc=$?
 check_failure 'violating code fails the step' "$rc"
 assert_contains 'violation names the rule' \
-  "$(cat "$tmp/violation.log")" 'no-ignored-test'
+  "$(cat "$tmp/violation.log")" 'no-comments'
 
 missing_invalid=$tmp/missing-invalid
 write_config "$missing_invalid"
 write_rule "$missing_invalid"
-cat > "$missing_invalid/config/ast-grep/rules/no-ignored-test.yml" <<'EOF'
-id: no-ignored-test
-language: rust
-severity: error
-message: 'No ignored tests.'
-files:
-  - 'crates/**'
-rule:
-  kind: attribute_item
-  regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
-EOF
-cat > "$missing_invalid/config/ast-grep/tests/no-ignored-test-test.yml" <<'EOF'
-id: no-ignored-test
+cat > "$missing_invalid/config/ast-grep/tests/no-comments-test.yml" <<'EOF'
+id: no-comments
 valid:
   - |
-    #[test]
-    fn works() { assert_eq!(1, 1); }
+    package domain
+    func Answer() int { return 42 }
 invalid: []
 EOF
-make_crate "$missing_invalid" '#[test]
-fn works() { assert_eq!(1, 1); }'
+make_module "$missing_invalid" 'package domain
+
+func Answer() int { return 42 }'
 run_step "$missing_invalid" "$tmp/missing-invalid.log"
 rc=$?
 check_failure 'rule without failing example fails' "$rc"
@@ -185,7 +161,7 @@ assert_contains 'missing example is reported' \
 # Runner registration: pre-commit and ci, never pre-push. Use a fixture
 # tree so repository rule violations do not break this step's own test.
 runner_root=$tmp/runner-root
-mkdir -p "$runner_root/.devsecops/lib" "$runner_root/.devsecops/steps"   "$runner_root/config/ast-grep/rules" "$runner_root/config/ast-grep/tests"   "$runner_root/hooks/tests" "$runner_root/crates/domain/src"
+mkdir -p "$runner_root/.devsecops/lib" "$runner_root/.devsecops/steps"   "$runner_root/config/ast-grep/rules" "$runner_root/config/ast-grep/tests"   "$runner_root/hooks/tests" "$runner_root/internal/domain"
 cp "$root/.devsecops/runner.sh" "$root/.devsecops/engine.sh"   "$root/.devsecops/logging.sh" "$runner_root/.devsecops/" || exit 1
 cp "$root/.devsecops/lib/staged.sh" "$runner_root/.devsecops/lib/" || exit 1
 for step in "$root"/.devsecops/steps/*.sh; do
@@ -199,30 +175,12 @@ ruleDirs:
 testConfigs:
   - testDir: tests
 EOF
-cat > "$runner_root/config/ast-grep/rules/no-ignored-test.yml" <<'EOF'
-id: no-ignored-test
-language: rust
-severity: error
-message: 'No ignored tests.'
-files:
-  - 'crates/**'
-rule:
-  kind: attribute_item
-  regex: '^#\[ignore(\s*=.*|\(.*\))?\]$'
-EOF
-cat > "$runner_root/config/ast-grep/tests/no-ignored-test-test.yml" <<'EOF'
-id: no-ignored-test
-valid:
-  - |
-    #[test]
-    fn works() { assert_eq!(1, 1); }
-invalid:
-  - |
-    #[test]
-    #[ignore]
-    fn broken() { assert_eq!(1, 1); }
-EOF
-printf '#[test]\nfn works() { assert_eq!(1, 1); }\n'   > "$runner_root/crates/domain/src/lib.rs"
+cp "$root/config/ast-grep/rules/no-comments.yml" \
+  "$runner_root/config/ast-grep/rules/" || exit 1
+cp "$root/config/ast-grep/tests/no-comments-test.yml" \
+  "$runner_root/config/ast-grep/tests/" || exit 1
+printf 'package domain\n\nfunc Answer() int { return 42 }\n' \
+  > "$runner_root/internal/domain/sample.go"
 
 for mode in pre-commit pre-push ci; do
   output=$(
@@ -238,7 +196,7 @@ for mode in pre-commit pre-push ci; do
   fi
 done
 
-# Go pre-commit and ci behavior without crates/ or .github/workflows/.
+# Go pre-commit and ci behavior without .github/workflows/.
 init_go_fixture() {
   local dir=$1
   mkdir -p "$dir/.devsecops/lib" "$dir/config/ast-grep/rules" \

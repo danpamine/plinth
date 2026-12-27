@@ -75,10 +75,6 @@ repo_for() {
     rumdl) printf 'rvben/rumdl' ;;
     ast-grep) printf 'ast-grep/ast-grep' ;;
     gitleaks) printf 'gitleaks/gitleaks' ;;
-    trivy) printf 'aquasecurity/trivy' ;;
-    cargo-deny) printf 'EmbarkStudios/cargo-deny' ;;
-    cargo-llvm-cov) printf 'taiki-e/cargo-llvm-cov' ;;
-    cargo-cyclonedx) printf 'CycloneDX/cyclonedx-rust-cargo' ;;
     golangci-lint) printf 'golangci/golangci-lint' ;;
     cyclonedx-gomod) printf 'CycloneDX/cyclonedx-gomod' ;;
     go-licence-detector) printf 'elastic/go-licence-detector' ;;
@@ -88,10 +84,9 @@ repo_for() {
 
 tag_for() {
   case $1 in
-    rumdl | gitleaks | trivy | cargo-llvm-cov | golangci-lint | \
-      cyclonedx-gomod | go-licence-detector) printf 'v%s' "$2" ;;
-    ast-grep | cargo-deny) printf '%s' "$2" ;;
-    cargo-cyclonedx) printf 'cargo-cyclonedx-%s' "$2" ;;
+    rumdl | gitleaks | golangci-lint | cyclonedx-gomod | \
+      go-licence-detector) printf 'v%s' "$2" ;;
+    ast-grep) printf '%s' "$2" ;;
     *) fail "unknown tool '$1'" ;;
   esac
 }
@@ -114,31 +109,6 @@ asset_for() {
         *) fail "no gitleaks asset for $platform" ;;
       esac
       printf 'gitleaks_%s_%s.tar.gz' "$version" "$name"
-      ;;
-    trivy)
-      case $platform in
-        x86_64-unknown-linux-gnu) name=Linux-64bit ;;
-        aarch64-unknown-linux-gnu) name=Linux-ARM64 ;;
-        x86_64-apple-darwin) name=macOS-64bit ;;
-        aarch64-apple-darwin) name=macOS-ARM64 ;;
-        *) fail "no trivy asset for $platform" ;;
-      esac
-      printf 'trivy_%s_%s.tar.gz' "$version" "$name"
-      ;;
-    cargo-deny)
-      case $platform in
-        x86_64-unknown-linux-gnu) name=x86_64-unknown-linux-musl ;;
-        aarch64-unknown-linux-gnu) name=aarch64-unknown-linux-musl ;;
-        aarch64-apple-darwin) name=aarch64-apple-darwin ;;
-        *) fail "no cargo-deny asset for $platform" ;;
-      esac
-      printf 'cargo-deny-%s-%s.tar.gz' "$version" "$name"
-      ;;
-    cargo-llvm-cov)
-      printf 'cargo-llvm-cov-%s.tar.gz' "$platform"
-      ;;
-    cargo-cyclonedx)
-      printf 'cargo-cyclonedx-%s.tar.xz' "$platform"
       ;;
     golangci-lint)
       printf 'golangci-lint-%s-linux-amd64.tar.gz' "$version"

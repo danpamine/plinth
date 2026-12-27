@@ -1,6 +1,6 @@
 # Contributing to plinth
 
-plinth is a Rust command-line tool that creates governed monorepos from
+plinth is a Go command-line tool that creates governed monorepos from
 packs. It follows its own rules, which are strict on purpose and enforced by
 machine.
 
@@ -21,14 +21,10 @@ To propose something that has no issue yet, open one and describe it.
 ## Set up
 
 1. External contributors fork the repository on GitHub and clone the fork.
-2. Install [rustup](https://rustup.rs/). It reads the toolchain version from
-   `rust-toolchain.toml`.
-3. Enable the git hooks once per clone:
-   `git config core.hooksPath hooks`.
-4. Install the pinned tools with
-   `TOOLS_BIN="$HOME/.local/bin" .devsecops/install-tools.sh`, and keep that
-   directory in your `PATH`. Every download is checked against
-   `.devsecops/tools.lock`.
+2. Install the pinned Go toolchain declared in `go.mod`.
+3. Run `make install` once per clone. It enables the git hooks
+   (`git config core.hooksPath hooks`) and installs the pinned tools checked
+   against `.devsecops/tools.lock`.
 
 The `pre-push` hook runs the pipeline on every push, and a failing step
 blocks the push. To run it without pushing, use
@@ -71,14 +67,14 @@ Example: `feat(cli): add new command`
 - All repository content is English. Markdown lines have at most 80 columns.
 - Acceptance criteria become tests before the code. Tests never use the
   network or the real clock.
-- Line coverage is 100%, with no exclusion annotations.
+- Statement coverage is 100%, with no exclusion annotations.
 - No lint suppression, skipped tests or relaxed configuration. Fix the cause.
-  Clippy warnings are errors.
+  `golangci-lint` and `go vet` findings are errors.
 - A new dependency needs a written reason: what it solves, why the standard
   library is not enough, and what it costs to maintain.
 - No secrets or personal data in commits, logs, fixtures or test data.
-- Dependencies point one way: `cli` to `app` to `domain`
-  (`docs/adr/0001-hexagonal-workspace.md`).
+- Dependencies point one way: `cmd/plinth` to `internal/adapters` to
+  `internal/app` to `internal/domain` (ADR-010).
 
 When a hook or a check fails, read the message and fix the cause. Never
 bypass a check.

@@ -59,18 +59,10 @@ assert_not_contains() {
   fi
 }
 
-make_crate() {
+make_fixture() {
   local dir=$1
-  mkdir -p "$dir/src" || exit 1
-  cat > "$dir/Cargo.toml" <<'EOF'
-[package]
-name = "security_fixture"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
-EOF
-  printf 'fn main() {}\n' > "$dir/src/main.rs"
-  (cd "$dir" && cargo generate-lockfile) >/dev/null 2>&1 || exit 1
+  mkdir -p "$dir" || exit 1
+  printf 'package fixture\n' > "$dir/fixture.go"
 }
 
 run_step() {
@@ -79,7 +71,7 @@ run_step() {
 }
 
 secret_clean=$tmp/secret-clean
-make_crate "$secret_clean"
+make_fixture "$secret_clean"
 printf 'application configuration\n' > "$secret_clean/config.txt"
 run_step secrets "$secret_clean" "$tmp/secret-clean.log"
 check 'secret step passes on a clean fixture' "$?" '0'
@@ -87,7 +79,7 @@ check 'secret step passes on a clean fixture' "$?" '0'
 # The token is assembled at runtime so the fixture's secret is never
 # present in this test file and therefore never in a commit.
 secret_dirty=$tmp/secret-dirty
-make_crate "$secret_dirty"
+make_fixture "$secret_dirty"
 printf 'token = %s%s\n' \
   'xoxb-' '123456789012-1234567890123-abcdefghijklmnopqrstuvwx' \
   > "$secret_dirty/creds.txt"

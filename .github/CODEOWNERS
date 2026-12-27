@@ -12,8 +12,6 @@ CLAUDE.md @danpamine
 /.golangci.yml @danpamine
 /.github/ @danpamine
 /allowed_signers @danpamine
-/rust-toolchain.toml @danpamine
-/deny.toml @danpamine
 /LICENSE @danpamine
 /OUTPUT-LICENSE.md @danpamine
 /CONTRIBUTING.md @danpamine

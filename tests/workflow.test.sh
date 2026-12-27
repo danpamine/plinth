@@ -73,7 +73,7 @@ assert_contains 'installer reads tools.lock' "$(cat "$installer")" \
   'tools.lock'
 assert_not_contains 'workflow has no hard-coded tool version' "$text" '0.3.10'
 assert_not_contains 'workflow has no hard-coded Rust version' "$text" '1.99.1'
-assert_contains 'workflow installs the pinned toolchain with rustup' \
+assert_not_contains 'workflow never installs a Rust toolchain' \
   "$text" 'rustup install'
 if [[ $text =~ uses:\ actions/setup-go@[0-9a-f]{40} ]]; then
   check 'setup-go is pinned to a full commit SHA' yes yes

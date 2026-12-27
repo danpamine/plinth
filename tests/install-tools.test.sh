@@ -55,9 +55,9 @@ hash_of() {
   fi
 }
 
-tools=(rumdl ast-grep gitleaks trivy cargo-deny cargo-llvm-cov cargo-cyclonedx
-  golangci-lint cyclonedx-gomod go-licence-detector)
-versions=(0.3.10 0.51.3 8.30.1 0.76.2 0.22.2 0.9.2 0.5.10 2.16.0 1.12.0 0.11.1)
+tools=(rumdl ast-grep gitleaks golangci-lint cyclonedx-gomod
+  go-licence-detector)
+versions=(0.3.10 0.51.3 8.30.1 2.16.0 1.12.0 0.11.1)
 platform=x86_64-unknown-linux-gnu
 
 fixture=$tmp/fixture
@@ -72,10 +72,6 @@ assets=(
   "rumdl-v0.3.10-x86_64-unknown-linux-gnu.tar.gz"
   "app-x86_64-unknown-linux-gnu.zip"
   "gitleaks_8.30.1_linux_x64.tar.gz"
-  "trivy_0.76.2_Linux-64bit.tar.gz"
-  "cargo-deny-0.22.2-x86_64-unknown-linux-musl.tar.gz"
-  "cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
-  "cargo-cyclonedx-x86_64-unknown-linux-gnu.tar.xz"
   "golangci-lint-2.16.0-linux-amd64.tar.gz"
   "cyclonedx-gomod_1.12.0_linux_amd64.tar.gz"
   "go-licence-detector"
@@ -211,19 +207,19 @@ for asset in "${assets[@]}"; do
 done
 stage=$tmp/tampered-stage
 mkdir -p "$stage" || exit 1
-printf 'tampered\n' > "$stage/trivy"
-(cd "$stage" && tar -czf "$tampered/trivy_0.76.2_Linux-64bit.tar.gz" trivy) ||
-  exit 1
+printf 'tampered\n' > "$stage/golangci-lint"
+(cd "$stage" && tar -czf "$tampered/golangci-lint-2.16.0-linux-amd64.tar.gz" \
+  golangci-lint) || exit 1
 bad_bin=$tmp/bad-bin
 run_install "$tmp/tampered.log" "$tampered" "$lock" "$bad_bin"
 rc=$?
 check_failure 'a tampered archive fails installation' "$rc"
 assert_contains 'the tampered tool is named' \
-  "$(cat "$tmp/tampered.log")" 'archive sha256 mismatch for trivy on'
+  "$(cat "$tmp/tampered.log")" 'archive sha256 mismatch for golangci-lint on'
 assert_contains 'the tampered platform is named' \
   "$(cat "$tmp/tampered.log")" "on $platform"
 check 'a tampered archive is not extracted' \
-  "$([[ -e $bad_bin/trivy ]] && printf yes || printf no)" no
+  "$([[ -e $bad_bin/golangci-lint ]] && printf yes || printf no)" no
 
 # An archive that cannot be extracted must still fail on its hash first.
 garbled=$tmp/garbled
@@ -231,12 +227,12 @@ mkdir -p "$garbled" || exit 1
 for asset in "${assets[@]}"; do
   cp "$archives/$asset" "$garbled/" || exit 1
 done
-printf 'not an archive\n' > "$garbled/trivy_0.76.2_Linux-64bit.tar.gz"
+printf 'not an archive\n' > "$garbled/cyclonedx-gomod_1.12.0_linux_amd64.tar.gz"
 run_install "$tmp/garbled.log" "$garbled" "$lock" "$tmp/garbled-bin"
 rc=$?
 check_failure 'a garbled archive fails installation' "$rc"
 assert_contains 'the archive hash is checked before extraction' \
-  "$(cat "$tmp/garbled.log")" 'archive sha256 mismatch for trivy'
+  "$(cat "$tmp/garbled.log")" 'archive sha256 mismatch for cyclonedx-gomod'
 
 wrong_binary=$tmp/wrong-binary.lock
 awk '
@@ -257,7 +253,7 @@ assert_contains 'the binary mismatch names the tool and platform' \
 
 no_archive=$tmp/no-archive.lock
 awk '
-  /^\[tools\.cargo-llvm-cov\.archive\]$/ { inside = 1; next }
+  /^\[tools\.ast-grep\.archive\]$/ { inside = 1; next }
   /^\[/ { inside = 0 }
   !inside { print }
 ' "$lock" > "$no_archive"
@@ -266,11 +262,11 @@ run_install "$tmp/no-archive.log" "$archives" "$no_archive" \
 rc=$?
 check_failure 'a missing archive hash fails installation' "$rc"
 assert_contains 'the missing archive hash is reported' \
-  "$(cat "$tmp/no-archive.log")" 'no archive sha256 for cargo-llvm-cov'
+  "$(cat "$tmp/no-archive.log")" 'no archive sha256 for ast-grep'
 
 missing=$tmp/missing.lock
 awk '
-  /^\[tools\.cargo-deny\.sha256\]$/ { inside = 1; print; next }
+  /^\[tools\.rumdl\.sha256\]$/ { inside = 1; print; next }
   /^\[/ { inside = 0 }
   !inside { print }
 ' "$lock" > "$missing"
@@ -278,7 +274,7 @@ run_install "$tmp/missing.log" "$archives" "$missing" "$tmp/missing-bin"
 rc=$?
 check_failure 'a missing platform hash fails installation' "$rc"
 assert_contains 'the missing hash is reported' \
-  "$(cat "$tmp/missing.log")" 'no sha256 for cargo-deny'
+  "$(cat "$tmp/missing.log")" 'no sha256 for rumdl'
 
 run_install_env() {
   local log=$1
