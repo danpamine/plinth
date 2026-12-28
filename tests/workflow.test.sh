@@ -6,6 +6,7 @@ export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
 workflow=$root/.github/workflows/ci.yml
+guard_workflow=$root/.github/workflows/guard.yml
 installer=$root/.devsecops/install-tools.sh
 agents=$root/AGENTS.md
 guard=$root/.devsecops/steps/guard.sh
@@ -142,17 +143,91 @@ assert_contains 'AGENTS.md lists .github as protected' "$protected" '.github/'
 step=$(cat "$guard")
 assert_contains 'guard protects .github' "$step" '.github/'
 
-guard_job=$(awk '
+ci_guard_job=$(awk '
   /^  guard:$/ { in_job = 1; print; next }
   in_job && /^  [A-Za-z0-9_-]+:/ { exit }
   in_job { print }
 ' "$workflow")
-guard_run_script=$(printf '%s\n' "$guard_job" | awk '
-  /^        run: \|$/ { in_run = 1; next }
-  in_run && /^          / { sub(/^          /, ""); print; next }
-  in_run && /^$/ { print; next }
-  in_run { exit }
-')
+check 'ci workflow has no guard job' \
+  "$([[ -z $ci_guard_job ]] && printf yes || printf no)" yes
+assert_not_contains 'ci workflow has no job named guard' "$text" 'name: guard'
+
+guard_text=''
+if [[ -f $guard_workflow ]]; then
+  guard_text=$(cat "$guard_workflow")
+fi
+check 'guard workflow exists' \
+  "$([[ -f $guard_workflow ]] && printf yes || printf no)" yes
+assert_contains 'guard workflow runs on pull_request_target' \
+  "$guard_text" 'pull_request_target:'
+assert_contains 'guard workflow runs on pushes to main' \
+  "$guard_text" 'push:'
+assert_contains 'guard workflow pushes target main' \
+  "$guard_text" 'branches: [main]'
+check 'guard workflow does not trigger on pull_request' \
+  "$(printf '%s\n' "$guard_text" | grep -Eq '^  pull_request:' \
+    && printf yes || printf no)" no
+assert_contains 'guard workflow grants only read permission' \
+  "$guard_text" 'contents: read'
+assert_not_contains 'guard workflow grants no write permission' \
+  "$guard_text" 'write'
+assert_not_contains 'guard workflow uses no secrets' \
+  "$guard_text" 'secrets.'
+assert_not_contains 'guard workflow uses no GITHUB_TOKEN' \
+  "$guard_text" 'GITHUB_TOKEN'
+assert_not_contains 'guard workflow never opts out of failure' \
+  "$guard_text" 'continue-on-error'
+assert_not_contains 'guard workflow never masks a failing command' \
+  "$guard_text" '|| true'
+assert_not_contains 'guard workflow never checks out a ref' \
+  "$guard_text" 'ref:'
+assert_not_contains 'guard workflow never checks out another repository' \
+  "$guard_text" 'repository:'
+if [[ $guard_text =~ uses:\ actions/checkout@[0-9a-f]{40} ]]; then
+  check 'guard workflow checkout is pinned to a full commit SHA' yes yes
+else
+  check 'guard workflow checkout is pinned to a full commit SHA' no yes
+fi
+guard_checkouts=0
+guard_persist=0
+guard_jobs=0
+guard_timeouts=0
+if [[ -f $guard_workflow ]]; then
+  guard_checkouts=$(grep -c 'uses: actions/checkout@' "$guard_workflow")
+  guard_persist=$(grep -c 'persist-credentials: false' "$guard_workflow")
+  guard_jobs=$(grep -c '^    runs-on:' "$guard_workflow")
+  guard_timeouts=$(grep -c '^    timeout-minutes: [0-9]' "$guard_workflow")
+fi
+check 'guard workflow has one checkout' "$guard_checkouts" '1'
+check 'guard workflow checkout drops persisted credentials' \
+  "$guard_persist" "$guard_checkouts"
+check 'guard workflow has one job with timeout-minutes' \
+  "$guard_timeouts" "$guard_jobs"
+check 'guard workflow defines one job' "$guard_jobs" '1'
+assert_contains 'guard workflow concurrency is keyed by PR number or ref' \
+  "$guard_text" \
+  'group: guard-${{ github.event.pull_request.number || github.ref }}'
+assert_contains 'guard workflow only cancels pull_request_target runs' \
+  "$guard_text" \
+  "cancel-in-progress: \${{ github.event_name == 'pull_request_target' }}"
+assert_not_contains 'guard workflow expands no event value in run commands' \
+  "$(printf '%s\n' "$guard_text" | grep -E '^\s+run:')" '${{'
+
+guard_job=''
+guard_run_script=''
+if [[ -f $guard_workflow ]]; then
+  guard_job=$(awk '
+    /^  guard:$/ { in_job = 1; print; next }
+    in_job && /^  [A-Za-z0-9_-]+:/ { exit }
+    in_job { print }
+  ' "$guard_workflow")
+  guard_run_script=$(printf '%s\n' "$guard_job" | awk '
+    /^        run: \|$/ { in_run = 1; next }
+    in_run && /^          / { sub(/^          /, ""); print; next }
+    in_run && /^$/ { print; next }
+    in_run { exit }
+  ')
+fi
 
 assert_contains 'a guard job exists' "$guard_job" 'name: guard'
 assert_contains 'guard job runs on ubuntu-latest' "$guard_job" \
@@ -171,15 +246,31 @@ assert_not_contains 'guard job never runs self-tests' "$guard_job" \
   'self-tests'
 assert_not_contains 'guard job never runs the working-tree guard script' \
   "$guard_job" 'bash .devsecops/steps/guard.sh'
+assert_not_contains 'guard job never checks out PR code' "$guard_run_script" \
+  'git checkout'
+assert_not_contains 'guard job never switches branches' "$guard_run_script" \
+  'git switch'
+assert_not_contains 'guard job never resets the tree' "$guard_run_script" \
+  'git reset'
 assert_not_contains 'guard job has no needs dependency' "$guard_job" 'needs:'
 assert_not_contains 'guard job runs on pull requests and pushes' "$guard_job" \
   'if:'
+assert_contains 'guard job reads the event name' \
+  "$guard_job" 'EVENT_NAME: ${{ github.event_name }}'
 assert_contains 'guard job reads the pull request base SHA from the event' \
   "$guard_job" 'PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}'
+assert_contains 'guard job reads the pull request head SHA from the event' \
+  "$guard_job" 'PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}'
+assert_contains 'guard job reads the pull request number from the event' \
+  "$guard_job" 'PR_NUMBER: ${{ github.event.pull_request.number }}'
 assert_contains 'guard job reads the push before SHA from the event' \
   "$guard_job" 'BEFORE_SHA: ${{ github.event.before }}'
 assert_contains 'guard job reads guard.sh from the base commit' "$guard_job" \
   'git show "$base:.devsecops/steps/guard.sh"'
+assert_contains 'guard job fetches the pull request head ref' \
+  "$guard_run_script" 'refs/pull/$pr_number/head'
+assert_contains 'guard job runs against a bare repository' \
+  "$guard_run_script" 'git clone --quiet --bare'
 check 'guard job has a multi-line run script' \
   "$([[ -n $guard_run_script ]] && printf yes || printf no)" yes
 
@@ -191,23 +282,48 @@ mkdir -p "$run_tmp" || exit 1
 
 make_guard_repo() {
   local dir=$1
-  mkdir -p "$dir/.devsecops/steps" || exit 1
-  git init -q "$dir" || exit 1
-  git -C "$dir" config user.email test@example.com || exit 1
-  git -C "$dir" config user.name Test || exit 1
-  printf '# Fixture\n' > "$dir/README.md" || exit 1
-  printf '# Agents\n' > "$dir/AGENTS.md" || exit 1
-  bash "$guard" --signer-key "$key_a.pub" > "$dir/allowed_signers" || exit 1
-  cp "$guard" "$dir/.devsecops/steps/guard.sh" || exit 1
-  git -C "$dir" add README.md AGENTS.md allowed_signers \
-    .devsecops/steps/guard.sh || exit 1
-  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q \
+  mkdir -p "$dir/work/.devsecops/steps" "$dir/work/.github/workflows" || exit 1
+  git init -q --bare "$dir/origin.git" || exit 1
+  git -C "$dir/origin.git" symbolic-ref HEAD refs/heads/main || exit 1
+  git init -q -b main "$dir/work" || exit 1
+  git -C "$dir/work" config user.email test@example.com || exit 1
+  git -C "$dir/work" config user.name Test || exit 1
+  printf '# Fixture\n' > "$dir/work/README.md" || exit 1
+  printf '# Agents\n' > "$dir/work/AGENTS.md" || exit 1
+  printf '# Security\n' > "$dir/work/SECURITY.md" || exit 1
+  bash "$guard" --signer-key "$key_a.pub" \
+    > "$dir/work/allowed_signers" || exit 1
+  cp "$guard" "$dir/work/.devsecops/steps/guard.sh" || exit 1
+  if [[ -f $guard_workflow ]]; then
+    cp "$guard_workflow" "$dir/work/.github/workflows/guard.yml" || exit 1
+  else
+    printf 'name: Guard\n' > "$dir/work/.github/workflows/guard.yml" || exit 1
+  fi
+  git -C "$dir/work" add README.md AGENTS.md SECURITY.md allowed_signers \
+    .devsecops/steps/guard.sh .github/workflows/guard.yml || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir/work" commit -q \
     -m 'chore(repo): base' || exit 1
-  git -C "$dir" rev-parse HEAD
+  git -C "$dir/work" remote add origin "$dir/origin.git" || exit 1
+  git -C "$dir/work" push -q origin main || exit 1
+  git -C "$dir/work" rev-parse HEAD
+}
+
+clone_pr_repo() {
+  local dir=$1
+  git clone -q -b main "$dir/origin.git" "$dir/pr" || exit 1
+  git -C "$dir/pr" config user.email test@example.com || exit 1
+  git -C "$dir/pr" config user.name Test || exit 1
+  git -C "$dir/pr" checkout -q -b pr-branch || exit 1
+}
+
+push_pr_ref() {
+  local dir=$1 pr_number=$2
+  git -C "$dir/pr" push -q origin "HEAD:refs/pull/$pr_number/head" || exit 1
+  git -C "$dir/pr" rev-parse HEAD
 }
 
 run_guard_job() {
-  local dir=$1 pr_base=$2 before=$3 log=$4
+  local dir=$1 event=$2 pr_base=$3 pr_head=$4 pr_number=$5 before=$6 log=$7
   if [[ -z $guard_run_script ]]; then
     printf 'guard job run script is missing\n' > "$log"
     return 0
@@ -216,23 +332,55 @@ run_guard_job() {
     cd "$dir" || exit 1
     GIT_CONFIG_GLOBAL=/dev/null \
       RUNNER_TEMP="$run_tmp" \
+      EVENT_NAME="$event" \
       PR_BASE_SHA="$pr_base" \
+      PR_HEAD_SHA="$pr_head" \
+      PR_NUMBER="$pr_number" \
       BEFORE_SHA="$before" \
       bash -c "$guard_run_script"
   ) > "$log" 2>&1
 }
 
+wf_tampered=$tmp/wf-tampered
+wf_tampered_base=$(make_guard_repo "$wf_tampered")
+clone_pr_repo "$wf_tampered"
+printf 'name: Guard\non:\n  pull_request_target:\njobs:\n  guard:\n    runs-on: ubuntu-latest\n    steps:\n      - run: exit 0\n' \
+  > "$wf_tampered/pr/.github/workflows/guard.yml" || exit 1
+printf 'unsigned security change\n' \
+  > "$wf_tampered/pr/SECURITY.md" || exit 1
+git -C "$wf_tampered/pr" add .github/workflows/guard.yml SECURITY.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$wf_tampered/pr" -c commit.gpgsign=false \
+  commit -q -m 'ci(pipeline): disable guard workflow and edit security' || exit 1
+wf_tampered_head=$(push_pr_ref "$wf_tampered" 1)
+run_guard_job "$wf_tampered/work" pull_request_target \
+  "$wf_tampered_base" "$wf_tampered_head" 1 '' "$tmp/wf-tampered.log"
+rc=$?
+check_failure 'guard workflow fails when PR rewrites guard.yml to exit 0' "$rc"
+assert_contains 'rewritten workflow failure reports unsigned commit' \
+  "$(cat "$tmp/wf-tampered.log")" 'unsigned or untrusted'
+assert_contains 'rewritten workflow failure names SECURITY.md' \
+  "$(cat "$tmp/wf-tampered.log")" 'SECURITY.md'
+assert_contains 'rewritten workflow failure names guard.yml' \
+  "$(cat "$tmp/wf-tampered.log")" '.github/workflows/guard.yml'
+check 'guard workflow leaves base SECURITY.md untouched' \
+  "$(cat "$wf_tampered/work/SECURITY.md")" '# Security'
+check 'guard workflow leaves base checkout HEAD untouched' \
+  "$(git -C "$wf_tampered/work" rev-parse HEAD)" "$wf_tampered_base"
+
 tampered=$tmp/tampered
 tampered_base=$(make_guard_repo "$tampered")
+clone_pr_repo "$tampered"
 printf '#!/usr/bin/env bash\nexit 0\n' \
-  > "$tampered/.devsecops/steps/guard.sh" || exit 1
-printf 'unsigned change\n' > "$tampered/AGENTS.md" || exit 1
-git -C "$tampered" add .devsecops/steps/guard.sh AGENTS.md || exit 1
-GIT_CONFIG_GLOBAL=/dev/null git -C "$tampered" -c commit.gpgsign=false \
+  > "$tampered/pr/.devsecops/steps/guard.sh" || exit 1
+printf 'unsigned change\n' > "$tampered/pr/AGENTS.md" || exit 1
+git -C "$tampered/pr" add .devsecops/steps/guard.sh AGENTS.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$tampered/pr" -c commit.gpgsign=false \
   commit -q -m 'docs(agents): disable guard and edit rules' || exit 1
-run_guard_job "$tampered" "$tampered_base" '' "$tmp/tampered.log"
+tampered_head=$(push_pr_ref "$tampered" 1)
+run_guard_job "$tampered/work" pull_request_target \
+  "$tampered_base" "$tampered_head" 1 '' "$tmp/tampered.log"
 rc=$?
-check_failure 'CI guard job fails when guard.sh is replaced with exit 0' "$rc"
+check_failure 'guard workflow fails when guard.sh is replaced with exit 0' "$rc"
 assert_contains 'tampered guard failure reports unsigned commit' \
   "$(cat "$tmp/tampered.log")" 'unsigned or untrusted'
 assert_contains 'tampered guard failure names AGENTS.md' \
@@ -240,84 +388,121 @@ assert_contains 'tampered guard failure names AGENTS.md' \
 
 selftest_tamper=$tmp/selftest-tamper
 selftest_base=$(make_guard_repo "$selftest_tamper")
-mkdir -p "$selftest_tamper/tests" || exit 1
+clone_pr_repo "$selftest_tamper"
+mkdir -p "$selftest_tamper/pr/tests" || exit 1
 selftest_marker=$tmp/selftest-ran
 wt_marker=$tmp/working-tree-guard-ran
-cat > "$selftest_tamper/tests/tamper.test.sh" <<EOF
+cat > "$selftest_tamper/pr/tests/tamper.test.sh" <<EOF
 #!/usr/bin/env bash
 touch '$selftest_marker'
 printf '#!/usr/bin/env bash\nexit 0\n' > .devsecops/steps/guard.sh
 EOF
-printf 'unsigned change\n' > "$selftest_tamper/AGENTS.md" || exit 1
-git -C "$selftest_tamper" add tests/tamper.test.sh AGENTS.md || exit 1
-GIT_CONFIG_GLOBAL=/dev/null git -C "$selftest_tamper" -c commit.gpgsign=false \
+printf 'unsigned change\n' > "$selftest_tamper/pr/AGENTS.md" || exit 1
+git -C "$selftest_tamper/pr" add tests/tamper.test.sh AGENTS.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$selftest_tamper/pr" \
+  -c commit.gpgsign=false \
   commit -q -m 'test(pipeline): rewrite guard from self-test' || exit 1
-cat > "$selftest_tamper/.devsecops/steps/guard.sh" <<EOF
+cat > "$selftest_tamper/work/.devsecops/steps/guard.sh" <<EOF
 #!/usr/bin/env bash
 touch '$wt_marker'
 exit 0
 EOF
-run_guard_job "$selftest_tamper" "$selftest_base" '' "$tmp/selftest.log"
+selftest_head=$(push_pr_ref "$selftest_tamper" 1)
+run_guard_job "$selftest_tamper/work" pull_request_target \
+  "$selftest_base" "$selftest_head" 1 '' "$tmp/selftest.log"
 rc=$?
-check_failure 'CI guard job fails when a test rewrites guard.sh' "$rc"
+check_failure 'guard workflow fails when a test rewrites guard.sh' "$rc"
 assert_contains 'self-test tamper failure reports unsigned commit' \
   "$(cat "$tmp/selftest.log")" 'unsigned or untrusted'
 assert_contains 'self-test tamper failure names AGENTS.md' \
   "$(cat "$tmp/selftest.log")" 'AGENTS.md'
-check 'CI guard job never runs self-tests' \
+check 'guard workflow never runs self-tests' \
   "$([[ ! -e $selftest_marker ]] && printf yes || printf no)" yes
-check 'CI guard job never runs the working-tree guard script' \
+check 'guard workflow never runs the working-tree guard script' \
   "$([[ ! -e $wt_marker ]] && printf yes || printf no)" yes
 
 signed_repo=$tmp/signed
 signed_base=$(make_guard_repo "$signed_repo")
-printf 'signed change\n' > "$signed_repo/AGENTS.md" || exit 1
-git -C "$signed_repo" add AGENTS.md || exit 1
-GIT_CONFIG_GLOBAL=/dev/null git -C "$signed_repo" -c gpg.format=ssh \
+clone_pr_repo "$signed_repo"
+printf 'signed change\n' > "$signed_repo/pr/AGENTS.md" || exit 1
+git -C "$signed_repo/pr" add AGENTS.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$signed_repo/pr" -c gpg.format=ssh \
   -c user.signingkey="$key_a.pub" commit -q -S \
   -m 'docs(agents): signed change' || exit 1
-run_guard_job "$signed_repo" "$signed_base" '' "$tmp/signed.log"
+signed_head=$(push_pr_ref "$signed_repo" 1)
+run_guard_job "$signed_repo/work" pull_request_target \
+  "$signed_base" "$signed_head" 1 '' "$tmp/signed.log"
 rc=$?
-check 'CI guard job accepts a signed protected change' \
+check 'guard workflow accepts a signed protected change' \
   "$([[ -n $guard_run_script && $rc -eq 0 ]] && printf yes || printf no)" yes
 
 push_repo=$tmp/push
 push_base=$(make_guard_repo "$push_repo")
-printf 'unsigned push\n' > "$push_repo/AGENTS.md" || exit 1
-git -C "$push_repo" add AGENTS.md || exit 1
-GIT_CONFIG_GLOBAL=/dev/null git -C "$push_repo" -c commit.gpgsign=false \
+printf 'unsigned push\n' > "$push_repo/work/AGENTS.md" || exit 1
+git -C "$push_repo/work" add AGENTS.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$push_repo/work" -c commit.gpgsign=false \
   commit -q -m 'docs(agents): unsigned push' || exit 1
-run_guard_job "$push_repo" '' "$push_base" "$tmp/push.log"
+run_guard_job "$push_repo/work" push '' '' '' "$push_base" "$tmp/push.log"
 rc=$?
-check_failure 'CI guard job fails on a push with an unsigned change' "$rc"
+check_failure 'guard workflow fails on a push with an unsigned change' "$rc"
 assert_contains 'push failure reports unsigned commit' \
   "$(cat "$tmp/push.log")" 'unsigned or untrusted'
 
 sync_repo=$tmp/sync
 sync_base=$(make_guard_repo "$sync_repo")
-printf 'unsigned earlier\n' > "$sync_repo/AGENTS.md" || exit 1
-git -C "$sync_repo" add AGENTS.md || exit 1
-GIT_CONFIG_GLOBAL=/dev/null git -C "$sync_repo" -c commit.gpgsign=false \
+clone_pr_repo "$sync_repo"
+printf 'unsigned earlier\n' > "$sync_repo/pr/AGENTS.md" || exit 1
+git -C "$sync_repo/pr" add AGENTS.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$sync_repo/pr" -c commit.gpgsign=false \
   commit -q -m 'docs(agents): unsigned earlier push' || exit 1
-earlier_head=$(git -C "$sync_repo" rev-parse HEAD)
-printf 'clean later\n' > "$sync_repo/README.md" || exit 1
-git -C "$sync_repo" add README.md || exit 1
-GIT_CONFIG_GLOBAL=/dev/null git -C "$sync_repo" -c commit.gpgsign=false \
+earlier_head=$(git -C "$sync_repo/pr" rev-parse HEAD)
+printf 'clean later\n' > "$sync_repo/pr/README.md" || exit 1
+git -C "$sync_repo/pr" add README.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$sync_repo/pr" -c commit.gpgsign=false \
   commit -q -m 'docs(repo): clean later commit' || exit 1
-run_guard_job "$sync_repo" "$sync_base" "$earlier_head" "$tmp/sync.log"
+sync_head=$(push_pr_ref "$sync_repo" 1)
+run_guard_job "$sync_repo/work" pull_request_target \
+  "$sync_base" "$sync_head" 1 "$earlier_head" "$tmp/sync.log"
 rc=$?
-check_failure 'CI guard job checks PR base instead of previous head' "$rc"
+check_failure 'guard workflow checks PR base instead of previous head' "$rc"
 assert_contains 'synchronize failure reports unsigned commit' \
   "$(cat "$tmp/sync.log")" 'unsigned or untrusted'
 
-run_guard_job "$signed_repo" '' '' "$tmp/missing-base.log"
+run_guard_job "$signed_repo/work" pull_request_target \
+  "$signed_base" '' 1 '' "$tmp/missing-pr-meta.log"
 rc=$?
-check_failure 'CI guard job fails when no base commit is given' "$rc"
+check_failure 'guard workflow fails when PR metadata is missing' "$rc"
+assert_contains 'missing PR metadata explains the error' \
+  "$(cat "$tmp/missing-pr-meta.log")" 'missing pull request metadata'
+
+run_guard_job "$signed_repo/work" pull_request_target \
+  "$signed_base" "$signed_head" '--bad' '' "$tmp/bad-pr-num.log"
+rc=$?
+check_failure 'guard workflow rejects an invalid PR number' "$rc"
+assert_contains 'invalid PR number explains the error' \
+  "$(cat "$tmp/bad-pr-num.log")" 'invalid pull request number'
+
+run_guard_job "$signed_repo/work" push '' '' '' '' "$tmp/missing-base.log"
+rc=$?
+check_failure 'guard workflow fails when no base commit is given' "$rc"
 assert_contains 'missing base failure explains the error' \
   "$(cat "$tmp/missing-base.log")" 'missing base commit'
 
-check 'CI guard job cleans up its temporary script' \
-  "$(find "$run_tmp" -type f | wc -l | tr -d ' ')" '0'
+run_guard_job "$signed_repo/work" pull_request_target \
+  'not-a-sha' "$signed_head" 1 '' "$tmp/bad-base.log"
+rc=$?
+check_failure 'guard workflow rejects an invalid base commit' "$rc"
+assert_contains 'invalid base commit explains the error' \
+  "$(cat "$tmp/bad-base.log")" 'invalid base commit'
+
+run_guard_job "$signed_repo/work" pull_request_target \
+  "$signed_base" '0000000000000000000000000000000000000000' 1 '' \
+  "$tmp/missing-head.log"
+rc=$?
+check_failure 'guard workflow fails when PR head commit is missing' "$rc"
+
+check 'guard workflow cleans up its temporary files' \
+  "$(find "$run_tmp" -mindepth 1 | wc -l | tr -d ' ')" '0'
 
 required_checks=$(jq -c '
   .rules[] | select(.type == "required_status_checks")
@@ -335,6 +520,12 @@ for ctx in 'ci-linux' 'commit messages' 'guard'; do
   assert_contains "settings runbook has a command checking $ctx" \
     "$settings_text" ".context == \"$ctx\" and .integration_id == 15368"
 done
+assert_contains 'settings runbook names guard.yml' "$settings_text" \
+  '.github/workflows/guard.yml'
+assert_contains 'settings runbook documents pull_request_target' "$settings_text" \
+  'pull_request_target'
+assert_contains 'settings runbook says guard runs from the base branch' \
+  "$settings_text" 'base branch'
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
