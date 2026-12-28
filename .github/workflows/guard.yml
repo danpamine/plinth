@@ -1,0 +1,81 @@
+name: Guard
+
+on:
+  pull_request_target:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guard-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
+
+jobs:
+  guard:
+    name: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run the guard from the base commit
+        run: |
+          set -euo pipefail
+          event=${EVENT_NAME:-}
+          if [[ $event == pull_request_target ]]; then
+            base=${PR_BASE_SHA:-}
+            pr_number=${PR_NUMBER:-}
+            pr_head=${PR_HEAD_SHA:-}
+            if [[ -z $base || -z $pr_number || -z $pr_head ]]; then
+              printf 'guard: missing pull request metadata\n' >&2
+              exit 1
+            fi
+            if [[ ! $pr_number =~ ^[0-9]+$ ]]; then
+              printf 'guard: invalid pull request number\n' >&2
+              exit 1
+            fi
+          elif [[ $event == push ]]; then
+            base=${BEFORE_SHA:-}
+            if [[ -z $base ]]; then
+              printf 'guard: missing base commit\n' >&2
+              exit 1
+            fi
+          else
+            printf 'guard: unsupported event: %s\n' "$event" >&2
+            exit 1
+          fi
+          if [[ ! $base =~ ^[0-9a-f]{40}$ ]]; then
+            printf 'guard: invalid base commit\n' >&2
+            exit 1
+          fi
+          tmp=$(mktemp -d "${RUNNER_TEMP:-/tmp}/plinth-guard.XXXXXX")
+          trap 'rm -rf "$tmp"' EXIT
+          script=$tmp/guard.sh
+          git show "$base:.devsecops/steps/guard.sh" > "$script"
+          if [[ $event == pull_request_target ]]; then
+            if [[ ! $pr_head =~ ^[0-9a-f]{40}$ ]]; then
+              printf 'guard: invalid pull request head commit\n' >&2
+              exit 1
+            fi
+            origin_url=$(git remote get-url origin)
+            repo=$tmp/repo.git
+            git clone --quiet --bare "$PWD" "$repo"
+            git -C "$repo" fetch --quiet --no-tags "$origin_url" \
+              "refs/pull/$pr_number/head"
+            head=$(git -C "$repo" rev-parse --verify "$pr_head^{commit}")
+            git -C "$repo" update-ref --no-deref HEAD "$head"
+            PROJECT_ROOT="$repo" GUARD_BASE="$base" bash "$script"
+          else
+            PROJECT_ROOT="$PWD" GUARD_BASE="$base" bash "$script"
+          fi
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE_SHA: ${{ github.event.before }}
