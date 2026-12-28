@@ -115,11 +115,19 @@ gh api "repos/$repo/rulesets/$id" \
 
 Expected: `true`
 
-The names are those of jobs in `.github/workflows/ci.yml`. A pull request
-that renames a CI job must change the required checks of the ruleset in the
-same pull request: it updates `protect-main.ruleset.json` and this section,
-and the owner changes the live ruleset. A required check that no job
-reports blocks every merge.
+The checks `ci-linux` and `commit messages` are jobs in
+`.github/workflows/ci.yml`. The check `guard` is a job in
+`.github/workflows/guard.yml`, which runs on `pull_request_target` for pull
+requests and on `push` to `main`. A `pull_request_target` workflow executes
+the version of its file on the base branch, so a pull request cannot edit
+the guard workflow to skip or bypass the check. It runs no code from the
+pull request: it only reads Git objects of the pull request head with the
+guard script of the base commit.
+
+A pull request that renames a job in either workflow must change the
+required checks of the ruleset in the same pull request: it updates
+`protect-main.ruleset.json` and this section, and the owner changes the live
+ruleset. A required check that no job reports blocks every merge.
 
 ## The ruleset file
 
