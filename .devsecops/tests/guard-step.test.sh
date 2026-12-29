@@ -339,7 +339,7 @@ make_evil_merge() {
 }
 
 make_wholesale_merge() {
-  local dir=$1 branch=$2
+  local dir=$1 branch=$2 kind=${3:-unsigned}
   git -C "$dir" checkout -q -b feature || exit 1
   printf '# Fixture\nfeature\n' > "$dir/AGENTS.md" || exit 1
   git -C "$dir" add AGENTS.md || exit 1
@@ -359,8 +359,96 @@ make_wholesale_merge() {
   fi
   printf '# Fixture\nfeature\n' > "$dir/AGENTS.md" || exit 1
   git -C "$dir" add AGENTS.md || exit 1
+  if [[ $kind == signed ]]; then
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+      -c user.signingkey="$key_a.pub" commit -q -S --no-edit || exit 1
+  else
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
+      commit -q --no-edit || exit 1
+  fi
+}
+
+make_root_delete_merge() {
+  local dir=$1 root=$2
+  printf 'policy\n' > "$dir/SECURITY.md" || exit 1
+  git -C "$dir" add SECURITY.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+    -c user.signingkey="$key_a.pub" commit -q -S \
+    -m 'docs(repo): add security policy' || exit 1
+  local head merge_commit
+  head=$(git -C "$dir" rev-parse HEAD) || exit 1
+  merge_commit=$(GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" \
+    -c commit.gpgsign=false commit-tree "$root^{tree}" -p "$head" -p "$root" \
+    -m 'merge(root): delete security policy') || exit 1
+  git -C "$dir" update-ref HEAD "$merge_commit" || exit 1
+}
+
+make_rollback_merge() {
+  local dir=$1 branch=$2 old=$3
+  printf 'new policy\n' > "$dir/SECURITY.md" || exit 1
+  git -C "$dir" add SECURITY.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+    -c user.signingkey="$key_a.pub" commit -q -S \
+    -m 'docs(repo): update security policy' || exit 1
+  local head tree merge_commit
+  head=$(git -C "$dir" rev-parse HEAD) || exit 1
+  tree=$(git -C "$dir" rev-parse "$old^{tree}") || exit 1
+  merge_commit=$(GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" \
+    -c commit.gpgsign=false commit-tree "$tree" -p "$head" -p "$old" \
+    -m 'merge(old): roll back security policy') || exit 1
+  git -C "$dir" update-ref "refs/heads/$branch" "$merge_commit" || exit 1
+}
+
+make_unprotected_conflict_merge() {
+  local dir=$1 branch=$2
+  git -C "$dir" checkout -q -b feature || exit 1
+  printf 'feature\n' > "$dir/README.md" || exit 1
+  git -C "$dir" add README.md || exit 1
+  commit_protected "$dir" signed
+  git -C "$dir" checkout -q "$branch" || exit 1
+  printf 'main\n' > "$dir/README.md" || exit 1
+  git -C "$dir" add README.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q \
+    -m 'docs(repo): main readme' || exit 1
+  if GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" merge --no-ff \
+    -m 'merge(feature): readme conflict only' feature >/dev/null 2>&1; then
+    printf 'expected a conflicted merge in %s\n' "$dir" >&2
+    exit 1
+  fi
+  printf 'resolved\n' > "$dir/README.md" || exit 1
+  git -C "$dir" add README.md || exit 1
   GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
     commit -q --no-edit || exit 1
+}
+
+make_octopus_delete_merge() {
+  local dir=$1 branch=$2
+  printf 'policy\n' > "$dir/SECURITY.md" || exit 1
+  git -C "$dir" add SECURITY.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+    -c user.signingkey="$key_a.pub" commit -q -S \
+    -m 'docs(repo): add security policy' || exit 1
+  local base p1 p2 p3 tree merge_commit
+  p1=$(git -C "$dir" rev-parse HEAD) || exit 1
+  base=$(git -C "$dir" rev-parse HEAD^) || exit 1
+  git -C "$dir" checkout -q -b side-a "$base" || exit 1
+  printf 'side a\n' > "$dir/SIDE_A.md" || exit 1
+  git -C "$dir" add SIDE_A.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q \
+    -m 'docs(repo): side a' || exit 1
+  p2=$(git -C "$dir" rev-parse HEAD) || exit 1
+  git -C "$dir" checkout -q -b side-b "$base" || exit 1
+  printf 'side b\n' > "$dir/SIDE_B.md" || exit 1
+  git -C "$dir" add SIDE_B.md || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q \
+    -m 'docs(repo): side b' || exit 1
+  p3=$(git -C "$dir" rev-parse HEAD) || exit 1
+  git -C "$dir" checkout -q "$branch" || exit 1
+  tree=$(git -C "$dir" rev-parse "$base^{tree}") || exit 1
+  merge_commit=$(GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" \
+    -c commit.gpgsign=false commit-tree "$tree" -p "$p1" -p "$p2" -p "$p3" \
+    -m 'merge(octopus): delete security policy') || exit 1
+  git -C "$dir" update-ref "refs/heads/$branch" "$merge_commit" || exit 1
 }
 
 merge=$tmp/merge
@@ -392,9 +480,73 @@ check 'a signed merge with a protected edit passes the guard' "$?" '0'
 wholesale=$tmp/wholesale-merge
 wholesale_base=$(make_repo "$wholesale")
 wholesale_branch=$(git -C "$wholesale" symbolic-ref --short HEAD) || exit 1
-make_wholesale_merge "$wholesale" "$wholesale_branch"
+make_wholesale_merge "$wholesale" "$wholesale_branch" unsigned
 run_guard "$wholesale" "$wholesale_base" "$tmp/wholesale.log"
-check 'a resolution taking one parent version passes the guard' "$?" '0'
+rc=$?
+check_failure 'an unsigned resolution differing from merge-tree fails' "$rc"
+assert_contains 'the wholesale merge names the protected path' \
+  "$(cat "$tmp/wholesale.log")" 'AGENTS.md'
+assert_contains 'the wholesale merge names the unsigned commit' \
+  "$(cat "$tmp/wholesale.log")" 'unsigned or untrusted'
+
+signed_wholesale=$tmp/signed-wholesale-merge
+signed_wholesale_base=$(make_repo "$signed_wholesale")
+signed_wholesale_branch=$(git -C "$signed_wholesale" \
+  symbolic-ref --short HEAD) || exit 1
+make_wholesale_merge "$signed_wholesale" "$signed_wholesale_branch" signed
+run_guard "$signed_wholesale" "$signed_wholesale_base" \
+  "$tmp/signed-wholesale.log"
+check 'a signed resolution differing from merge-tree passes' "$?" '0'
+
+root_delete=$tmp/root-delete-merge
+root_delete_base=$(make_repo "$root_delete")
+make_root_delete_merge "$root_delete" "$root_delete_base"
+run_guard "$root_delete" "$root_delete_base" "$tmp/root-delete.log"
+rc=$?
+check_failure 'an unsigned merge deleting SECURITY.md via root fails' "$rc"
+assert_contains 'the root delete merge names SECURITY.md' \
+  "$(cat "$tmp/root-delete.log")" 'SECURITY.md'
+assert_contains 'the root delete merge names the unsigned commit' \
+  "$(cat "$tmp/root-delete.log")" 'unsigned or untrusted'
+
+rollback=$tmp/rollback-merge
+rollback_base=$(make_repo "$rollback")
+printf 'old policy\n' > "$rollback/SECURITY.md" || exit 1
+git -C "$rollback" add SECURITY.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$rollback" -c gpg.format=ssh \
+  -c user.signingkey="$key_a.pub" commit -q -S \
+  -m 'docs(repo): initial security policy' || exit 1
+rollback_old=$(git -C "$rollback" rev-parse HEAD) || exit 1
+rollback_branch=$(git -C "$rollback" symbolic-ref --short HEAD) || exit 1
+make_rollback_merge "$rollback" "$rollback_branch" "$rollback_old"
+run_guard "$rollback" "$rollback_base" "$tmp/rollback.log"
+rc=$?
+check_failure 'an unsigned merge rolling back SECURITY.md fails' "$rc"
+assert_contains 'the rollback merge names SECURITY.md' \
+  "$(cat "$tmp/rollback.log")" 'SECURITY.md'
+assert_contains 'the rollback merge names the unsigned commit' \
+  "$(cat "$tmp/rollback.log")" 'unsigned or untrusted'
+
+unprot_conflict=$tmp/unprot-conflict-merge
+unprot_conflict_base=$(make_repo "$unprot_conflict")
+unprot_conflict_branch=$(git -C "$unprot_conflict" \
+  symbolic-ref --short HEAD) || exit 1
+make_unprotected_conflict_merge "$unprot_conflict" "$unprot_conflict_branch"
+run_guard "$unprot_conflict" "$unprot_conflict_base" "$tmp/unprot-conflict.log"
+check 'an unsigned merge matching merge-tree on protected paths passes' \
+  "$?" '0'
+
+octopus=$tmp/octopus-delete-merge
+octopus_base=$(make_repo "$octopus")
+octopus_branch=$(git -C "$octopus" symbolic-ref --short HEAD) || exit 1
+make_octopus_delete_merge "$octopus" "$octopus_branch"
+run_guard "$octopus" "$octopus_base" "$tmp/octopus.log"
+rc=$?
+check_failure 'an unsigned octopus merge deleting SECURITY.md fails' "$rc"
+assert_contains 'the octopus delete merge names SECURITY.md' \
+  "$(cat "$tmp/octopus.log")" 'SECURITY.md'
+assert_contains 'the octopus delete merge names the unsigned commit' \
+  "$(cat "$tmp/octopus.log")" 'unsigned or untrusted'
 
 make_orphan_merge() {
   local dir=$1 branch=$2 kind=$3 path=$4

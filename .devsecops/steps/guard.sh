@@ -4,12 +4,12 @@
 # base, so a commit cannot authorize its own key. The working-tree file is
 # never read: a base without allowed_signers fails. With --signer-key it prints
 # the allowed_signers line for a public key file.
-# A merge commit is checked with the combined diff (`--cc`): only a path
-# whose result differs from every parent is attributed to the merge. A
-# conflict resolution that takes one parent's version wholesale is not
-# listed, by design: that content already lives in a commit checked on
-# its own. Paths first introduced by the merge itself are listed and need
-# a signature, while clean merges stay unsigned as GitHub creates them.
+# A two-parent merge is compared against `git merge-tree --write-tree` of its
+# parents on the protected paths, so any deletion, rollback or conflict
+# resolution that differs from the automatic merge needs an allowed signature.
+# Clean merges whose protected paths match `merge-tree` stay unsigned, as
+# GitHub creates them. Merges with three or more parents are compared against
+# every parent.
 set -u -o pipefail
 
 fail() {
@@ -99,9 +99,21 @@ while IFS= read -r commit; do
   parent_line=$(git rev-list --parents -n 1 "$commit") ||
     fail "cannot inspect commit $commit"
   read -r -a parents <<< "$parent_line"
-  if (( ${#parents[@]} > 2 )); then
-    changed=$(git diff-tree --cc --no-commit-id --name-only -r "$commit" \
-      -- "${protected[@]}") || fail "cannot inspect commit $commit"
+  if (( ${#parents[@]} == 3 )); then
+    merge_out=$(git merge-tree --write-tree --no-messages \
+      --allow-unrelated-histories "${parents[1]}" "${parents[2]}")
+    merge_rc=$?
+    ((merge_rc == 0 || merge_rc == 1)) ||
+      fail "cannot compute merge-tree for commit $commit"
+    expected_tree=${merge_out%%$'\n'*}
+    [[ -n $expected_tree ]] ||
+      fail "cannot read merge-tree output for commit $commit"
+    changed=$(git diff-tree --no-commit-id --name-only -r \
+      "$expected_tree" "$commit" -- "${protected[@]}") ||
+      fail "cannot inspect commit $commit"
+  elif (( ${#parents[@]} > 3 )); then
+    changed=$(git diff-tree -m --no-commit-id --name-only -r "$commit" \
+      -- "${protected[@]}" | sort -u) || fail "cannot inspect commit $commit"
   else
     changed=$(git diff-tree --root --no-commit-id --name-only -r "$commit" \
       -- "${protected[@]}") || fail "cannot inspect commit $commit"
