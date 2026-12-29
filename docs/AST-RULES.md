@@ -80,8 +80,11 @@ when an entry has no rule file, or when an entry has no reason.
   the root package and any parameter list (F-02 of v0.0.5, ER-010). A
   `TestMain` can skip `m.Run()` or filter tests. This rule does not stop
   package-level variable initializers, which can filter tests too. The
-  `go-test` step does not take a run event line as proof that a test ran;
-  the limits of its proof are in `docs/reviews/v0.0.6.md`.
+  `go-test` `-overlay` proof stops forged run events and silent filtering by
+  `TestMain` or `init`, but does not stop package code from reading the
+  nonce and declared list and writing the proof file as the same user
+  (`docs/reviews/v0.0.6.md`, F-01). Dependency direction is checked outside
+  the test binary by `go-architecture`.
 - `no-third-party-in-domain`: `internal/domain` never imports third-party
   modules. Keep the domain pure (ADR-010).
 - `no-trivial-assertion`: An assertion that can never fail proves nothing and
