@@ -128,6 +128,50 @@ fails 'a test file that is never built' excluded 'without a test file'
 module hollow 'package main\n'
 fails 'test files without a test' hollow 'the module has no tests'
 
+module partial-hollow "$passing"
+write partial-hollow sub/sub.go 'package sub\n'
+write partial-hollow sub/sub_test.go 'package sub\n'
+fails 'a package with test files and no test' partial-hollow \
+  'package ran no test: example.test/partial-hollow/sub'
+
+exit_main='package main\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\tos.Exit(0)\n}\n\nfunc TestPass(t *testing.T) {}\n'
+module exit-main "$exit_main"
+fails 'a TestMain that exits before m.Run' exit-main \
+  'package ran no test: example.test/exit-main'
+
+module partial-exit "$passing"
+write partial-exit sub/sub.go 'package sub\n'
+write partial-exit sub/sub_test.go 'package sub\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\tos.Exit(0)\n}\n\nfunc TestPass(t *testing.T) {}\n'
+fails 'a subpackage TestMain that exits before m.Run' partial-exit \
+  'package ran no test: example.test/partial-exit/sub'
+
+module forged-json 'package main\n\nimport (\n\t"fmt"\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\tfmt.Println(`{\042Action\042:\042run\042,\042Package\042:\042example.test/forged-json\042,\042Test\042:\042TestFake\042}`)\n\tos.Exit(0)\n}\n\nfunc TestPass(t *testing.T) {}\n'
+fails 'a forged run event in TestMain output' forged-json \
+  'package ran no test: example.test/forged-json'
+
+module test-main-runs 'package main\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\tos.Exit(m.Run())\n}\n\nfunc TestPass(t *testing.T) {}\n'
+run_step test-main-runs
+check 'a TestMain that calls m.Run passes' "$status" '0'
+
+module test-main-empty 'package main\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\tos.Exit(m.Run())\n}\n'
+fails 'a TestMain that calls m.Run with no tests' test-main-empty \
+  'package ran no test: example.test/test-main-empty'
+
+module multi-fail "$passing"
+write multi-fail a/a.go 'package a\n'
+write multi-fail a/a_test.go 'package a\n\nimport "testing"\n\nfunc TestA(t *testing.T) {\n\tt.Fail()\n}\n'
+write multi-fail b/b.go 'package b\n'
+write multi-fail b/b_test.go 'package b\n\nimport "testing"\n\nfunc TestB(t *testing.T) {\n\tt.Fail()\n}\n'
+fails 'multiple failing packages' multi-fail 'failure summary'
+assert_contains 'multi-fail names package a' "$output" \
+  'FAIL example.test/multi-fail/a'
+assert_contains 'multi-fail names package b' "$output" \
+  'FAIL example.test/multi-fail/b'
+assert_contains 'multi-fail names test A' "$output" \
+  'test example.test/multi-fail/a: TestA'
+assert_contains 'multi-fail names test B' "$output" \
+  'test example.test/multi-fail/b: TestB'
+
 module failing "${head}func TestBroken(t *testing.T) {\n\tt.Fail()\n}\n"
 fails 'a failing test' failing 'failure summary'
 assert_contains 'the summary names the package' "$output" \
