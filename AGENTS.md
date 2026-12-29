@@ -42,10 +42,11 @@ by id.
   issues, milestones and labels on the owner's explicit request. It never
   posts a comment or a review.
 - Never post a comment or a review on an issue or a pull request, by any
-  command or API call. Report, ask and show proposed diffs to the owner in
-  the session.
-- A protected change stays uncommitted in the working tree, and its diff is
-  shown in the session (ER-007).
+  command or API call. Report and ask the owner in the session. Do not
+  paste diffs; the owner reads them in the editor.
+- A protected change stays uncommitted in the working tree. List the
+  changed paths and a suggested commit message in the session, never the
+  diff (ER-007).
 
 ## Editing files
 
