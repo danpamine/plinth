@@ -81,10 +81,12 @@ gh api "repos/$repo/rulesets/$id" \
     [.required_status_checks[].context]]'
 ```
 
-Expected: `[true,["ci-linux","commit messages","guard"]]`
+Expected: `[false,["ci-linux","commit messages","guard"]]`
 
-The first value means that a branch must be up to date with `main` before
-it merges.
+The first value means that a branch does not have to be up to date with
+`main` before it merges. The owner turned that requirement off on purpose:
+when several developers work, each merge would block every other open pull
+request, and agents never rebase or merge.
 
 Each check can also be verified on its own:
 
