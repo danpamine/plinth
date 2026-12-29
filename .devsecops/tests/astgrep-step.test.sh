@@ -295,5 +295,148 @@ assert_contains 'ci Go violation names the rule' \
 assert_not_contains 'ci Go violation does not print nothing to scan' \
   "$(cat "$tmp/go-ci-violation.log")" 'nothing to scan'
 
+# Build the marker in parts so this test file does not match the guard itself.
+ignore_marker='ast-grep''-ignore'
+
+write_fs_rule_and_test() {
+  local dir=$1
+  cp "$root/config/ast-grep/rules/no-filesystem-or-process-in-layers.yml" \
+    "$dir/config/ast-grep/rules/" || exit 1
+  cp "$root/config/ast-grep/tests/no-filesystem-or-process-in-layers-test.yml" \
+    "$dir/config/ast-grep/tests/" || exit 1
+}
+
+suppressed=$tmp/suppressed
+write_config "$suppressed"
+write_fs_rule_and_test "$suppressed"
+make_module "$suppressed" "package domain
+
+import (
+	// $ignore_marker
+	\"os\"
+)
+
+func Args() []string { return os.Args }"
+PROJECT_ROOT="$suppressed" bash "$root/.devsecops/steps/astgrep.sh" \
+  >"$tmp/suppressed.log" 2>&1
+rc=$?
+check_failure 'suppression comment fails the step' "$rc"
+assert_contains 'suppression failure names the directive' \
+  "$(cat "$tmp/suppressed.log")" "$ignore_marker"
+
+suppressed_bash=$tmp/suppressed-bash
+write_config "$suppressed_bash"
+write_fs_rule_and_test "$suppressed_bash"
+make_module "$suppressed_bash" 'package domain
+
+func Answer() int { return 42 }'
+mkdir -p "$suppressed_bash/hooks" || exit 1
+printf '#!/usr/bin/env bash\n# %s\nset -u -o pipefail\n' "$ignore_marker" \
+  > "$suppressed_bash/hooks/pre-commit"
+PROJECT_ROOT="$suppressed_bash" bash "$root/.devsecops/steps/astgrep.sh" \
+  >"$tmp/suppressed-bash.log" 2>&1
+rc=$?
+check_failure 'suppression comment in hook fails the step' "$rc"
+assert_contains 'hook suppression failure names the directive' \
+  "$(cat "$tmp/suppressed-bash.log")" "$ignore_marker"
+
+dot_ignore=$tmp/dot-ignore
+write_config "$dot_ignore"
+write_rule "$dot_ignore"
+write_test "$dot_ignore" \
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+make_module "$dot_ignore" 'package domain
+
+// forbidden comment
+func Answer() int { return 42 }'
+printf 'internal/\n' > "$dot_ignore/.ignore"
+PROJECT_ROOT="$dot_ignore" bash "$root/.devsecops/steps/astgrep.sh" \
+  >"$tmp/dot-ignore.log" 2>&1
+rc=$?
+check_failure 'violation hidden by .ignore still fails' "$rc"
+assert_contains '.ignore violation names the rule' \
+  "$(cat "$tmp/dot-ignore.log")" 'error[no-comments]'
+
+git_ignore=$tmp/git-ignore
+write_config "$git_ignore"
+write_rule "$git_ignore"
+write_test "$git_ignore" \
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+make_module "$git_ignore" 'package domain
+
+// forbidden comment
+func Answer() int { return 42 }'
+printf 'internal/\n' > "$git_ignore/.gitignore"
+(
+  cd "$git_ignore" || exit 1
+  git init -q . || exit 1
+) || exit 1
+PROJECT_ROOT="$git_ignore" bash "$root/.devsecops/steps/astgrep.sh" \
+  >"$tmp/git-ignore.log" 2>&1
+rc=$?
+check_failure 'violation hidden by .gitignore still fails' "$rc"
+assert_contains '.gitignore violation names the rule' \
+  "$(cat "$tmp/git-ignore.log")" 'error[no-comments]'
+
+pre_commit_hook=$tmp/pre-commit-hook
+init_go_fixture "$pre_commit_hook"
+mkdir -p "$pre_commit_hook/internal/domain" "$pre_commit_hook/hooks" || exit 1
+cat > "$pre_commit_hook/internal/domain/sample.go" <<'EOF'
+package domain
+
+func Answer() int { return 42 }
+EOF
+(cd "$pre_commit_hook" && git add internal/domain/sample.go &&
+  git commit -q -m 'add sample')
+printf '#!/usr/bin/env bash\n# %s\nset -u -o pipefail\n' "$ignore_marker" \
+  > "$pre_commit_hook/hooks/pre-commit"
+(cd "$pre_commit_hook" && git add hooks/pre-commit)
+run_step_in_mode "$pre_commit_hook" pre-commit "$tmp/pre-commit-hook.log"
+rc=$?
+check_failure 'staged hook suppression fails in pre-commit' "$rc"
+total=$((total + 1))
+if [ "$rc" -ne 10 ]; then
+  printf '[ OK ] staged hook suppression is not skipped\n'
+else
+  printf '[FAIL] staged hook suppression is not skipped: exited 10\n'
+  failures=$((failures + 1))
+fi
+assert_contains 'staged hook suppression names the directive' \
+  "$(cat "$tmp/pre-commit-hook.log")" "$ignore_marker"
+
+pre_commit_sh=$tmp/pre-commit-sh
+init_go_fixture "$pre_commit_sh"
+mkdir -p "$pre_commit_sh/internal/domain" "$pre_commit_sh/scripts" || exit 1
+cat > "$pre_commit_sh/internal/domain/sample.go" <<'EOF'
+package domain
+
+func Answer() int { return 42 }
+EOF
+(cd "$pre_commit_sh" && git add internal/domain/sample.go &&
+  git commit -q -m 'add sample')
+printf '#!/usr/bin/env bash\n# %s\nset -u -o pipefail\n' "$ignore_marker" \
+  > "$pre_commit_sh/scripts/check.sh"
+(cd "$pre_commit_sh" && git add scripts/check.sh)
+run_step_in_mode "$pre_commit_sh" pre-commit "$tmp/pre-commit-sh.log"
+rc=$?
+check_failure 'staged shell suppression fails in pre-commit' "$rc"
+total=$((total + 1))
+if [ "$rc" -ne 10 ]; then
+  printf '[ OK ] staged shell suppression is not skipped\n'
+else
+  printf '[FAIL] staged shell suppression is not skipped: exited 10\n'
+  failures=$((failures + 1))
+fi
+assert_contains 'staged shell suppression names the directive' \
+  "$(cat "$tmp/pre-commit-sh.log")" "$ignore_marker"
+
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
