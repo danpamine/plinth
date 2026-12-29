@@ -108,6 +108,84 @@ write untested b/b.go "$half"
 fails 'a package without tests' untested \
   'go-coverage: example.test/untested/b: b.go lines'
 
+module exit
+write exit b/b.go "$half"
+write exit b/b_test.go 'package b
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) { os.Exit(0) }'
+fails 'a package whose TestMain calls os.Exit(0)' exit \
+  'go-coverage: package has no coverage block: example.test/exit/b'
+
+module exit-external
+write exit-external b/b.go "$half"
+write exit-external b/b_test.go 'package b_test
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) { os.Exit(0) }'
+fails 'a package whose external TestMain calls os.Exit(0)' exit-external \
+  'go-coverage: package has no coverage block: example.test/exit-external/b'
+
+module missing-block
+write missing-block b/b.go "$half"
+write missing-block b/b_test.go 'package b
+
+import "testing"
+
+func TestPick(t *testing.T) {
+	Pick(true)
+	Pick(false)
+}'
+real_go=$(command -v go) || exit 1
+mkdir -p "$tmp/bin" || exit 1
+go_shim="$tmp/bin/go"
+cat > "$go_shim" <<'EOF' || exit 1
+#!/usr/bin/env bash
+"$REAL_GO" "$@"
+rc=$?
+for arg in "$@"; do
+  case $arg in
+    -coverprofile=*) profile=${arg#-coverprofile=} ;;
+  esac
+done
+if [[ -n ${profile:-} && -f $profile ]]; then
+  grep -v "^example.test/missing-block/b/" "$profile" > "$profile.tmp" || true
+  mv "$profile.tmp" "$profile"
+fi
+exit "$rc"
+EOF
+chmod +x "$go_shim" || exit 1
+output=$(REAL_GO="$real_go" PATH="$tmp/bin:$PATH" \
+  PROJECT_ROOT=$tmp/missing-block bash "$step" 2>&1)
+status=$?
+check 'a package with statements and no profile block fails' "$status" '1'
+assert_contains 'a package with statements and no profile block says why' \
+  "$output" \
+  'go-coverage: package has no coverage block: example.test/missing-block/b'
+
+module no-statements
+write no-statements decl/decl.go 'package decl
+
+const K = 1
+
+type T struct{ X int }
+
+var V int'
+write no-statements doc/doc.go '// Package doc only has a comment.
+package doc'
+write no-statements empty/empty.go 'package empty
+
+func Empty() {}'
+passes 'packages with no statements' no-statements
+
 module one-short
 {
   printf 'package a\n\nfunc Many(stop bool) int {\n\tn := 0\n'

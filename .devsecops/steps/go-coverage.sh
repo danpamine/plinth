@@ -2,9 +2,10 @@
 # Pipeline step: every statement of every package is covered, with no
 # exclusions (R-023, ER-005). It fails on an exclusion file, a coverage
 # ignore directive, a build constraint (a //go:build line or a GOOS/GOARCH
-# file name suffix that leaves a Go file out of the build), or a GOFLAGS
-# that changes what is built or measured. The blocks come from the merged
-# profile, not from the rounded figure that go test prints.
+# file name suffix that leaves a Go file out of the build), a package with
+# statements that writes no block to the profile, or a GOFLAGS that changes
+# what is built or measured. The blocks come from the merged profile, not
+# from the rounded figure that go test prints.
 set -u -o pipefail
 # shellcheck source=../lib/go.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/go.sh"
@@ -63,6 +64,75 @@ if ((rc != 0)); then
   exit 1
 fi
 
+files=$tmp/files.tsv
+go list -f \
+  '{{range .GoFiles}}{{$.ImportPath}}{{"\t"}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}' \
+  ./... >"$files" || exit 1
+
+expected=$tmp/expected.txt
+: >"$expected" || exit 1
+has_pkg=
+while IFS=$'\t' read -r pkg file; do
+  [[ -n $pkg && -n $file ]] || continue
+  [[ $pkg == "$has_pkg" ]] && continue
+  has_stmt=$(go tool cover -mode=atomic -var=__plinth_cover__ "$file" | awk '
+    /^var __plinth_cover__ = struct \{$/ {
+      in_cover = 1
+      in_numstmt = 0
+      has_stmt = 0
+      next
+    }
+    in_cover && /^\tNumStmt: \[[0-9]+\]uint16\{$/ {
+      in_numstmt = 1
+      next
+    }
+    in_numstmt && /^\t\},$/ {
+      in_numstmt = 0
+      in_cover = 0
+      next
+    }
+    in_numstmt && /^\t\t[0-9]+, \/\/ [0-9]+$/ {
+      n = $1
+      sub(/,$/, "", n)
+      if (n + 0 > 0) has_stmt = 1
+    }
+    END {
+      if (has_stmt) print "yes"
+    }') || exit 1
+  if [[ $has_stmt == yes ]]; then
+    has_pkg=$pkg
+    printf '%s\n' "$pkg" >>"$expected" || exit 1
+  fi
+done <"$files"
+
+# A package with statements must write at least one block to the profile, or
+# a TestMain that exits early could silence coverage for the whole package.
+missing=$(awk -v expected_file="$expected" '
+  BEGIN {
+    while ((getline pkg < expected_file) > 0) {
+      if (pkg != "") expected[pkg] = 1
+    }
+    close(expected_file)
+  }
+  NR > 1 && $2 > 0 {
+    split($1, part, ":")
+    package = part[1]
+    sub(/\/[^\/]*$/, "", package)
+    seen[package] = 1
+  }
+  END {
+    for (pkg in expected) {
+      if (!(pkg in seen)) print pkg
+    }
+  }' "$tmp/cover.out" | LC_ALL=C sort) || exit 1
+
+if [[ -n $missing ]]; then
+  while IFS= read -r pkg; do
+    printf 'go-coverage: package has no coverage block: %s\n' "$pkg" >&2
+  done <<<"$missing"
+  bad=1
+fi
+
 # One profile line per block: <file>:<from>,<to> <statements> <count>. A
 # package with no test files still has its blocks, with count 0.
 uncovered=$(awk '
@@ -87,6 +157,8 @@ if [[ -n $uncovered ]]; then
   while IFS= read -r block; do
     printf 'go-coverage: %s\n' "$block" >&2
   done <<<"$uncovered"
-  exit 1
+  bad=1
 fi
+
+((bad == 0)) || exit 1
 printf 'go-coverage: every statement of every package is covered\n'
