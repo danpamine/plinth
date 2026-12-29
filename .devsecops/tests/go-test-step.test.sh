@@ -38,6 +38,18 @@ assert_contains() {
   fi
 }
 
+assert_not_contains() {
+  local name=$1 haystack=$2 needle=$3
+  total=$((total + 1))
+  if [[ $haystack != *"$needle"* ]]; then
+    printf '[ OK ] %s\n' "$name"
+  else
+    printf '[FAIL] %s: unexpectedly contains %s\n' "$name" "$needle"
+    printf '%s\n' "$haystack" | sed 's/^/    /' >&2
+    failures=$((failures + 1))
+  fi
+}
+
 # write <module> <path> <printf format>: one file of a fixture module.
 write() {
   local file=$tmp/$1/$2
@@ -138,6 +150,74 @@ exit_main='package main\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *
 module exit-main "$exit_main"
 fails 'a TestMain that exits before m.Run' exit-main \
   'package ran no test: example.test/exit-main'
+assert_contains 'exit-main names the missed test' "$output" \
+  'test did not run: example.test/exit-main: TestPass'
+
+filtered_main='package main\n\nimport (\n\t"flag"\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\t_ = flag.Set("test.run", "^TestPass$")\n\tos.Exit(m.Run())\n}\n\nfunc TestPass(t *testing.T) {}\nfunc TestHidden(t *testing.T) {}\n'
+module filtered-main "$filtered_main"
+fails 'a TestMain that sets test.run' filtered-main \
+  'test did not run: example.test/filtered-main: TestHidden'
+assert_not_contains 'filtered-main does not flag TestPass' "$output" \
+  'test did not run: example.test/filtered-main: TestPass'
+
+module filtered-sub "$passing"
+write filtered-sub sub/sub.go 'package sub\n'
+write filtered-sub sub/sub_test.go 'package sub\n\nimport (\n\t"flag"\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\t_ = flag.Set("test.run", "^TestPass$")\n\tos.Exit(m.Run())\n}\n\nfunc TestPass(t *testing.T) {}\nfunc TestHidden(t *testing.T) {}\n'
+fails 'a subpackage TestMain that sets test.run' filtered-sub \
+  'test did not run: example.test/filtered-sub/sub: TestHidden'
+
+module filtered-init 'package main\n\nimport (\n\t"flag"\n\t"testing"\n)\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.run", "^TestPass$")\n}\n\nfunc TestPass(t *testing.T) {}\nfunc TestHidden(t *testing.T) {}\n'
+fails 'an init that sets test.run' filtered-init \
+  'test did not run: example.test/filtered-init: TestHidden'
+
+module forged-init 'package main\n\nimport (\n\t"flag"\n\t"fmt"\n\t"testing"\n)\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.run", "^TestPass$")\n\tfmt.Println("=== RUN   TestHidden")\n\tfmt.Println("--- PASS: TestHidden (0.00s)")\n}\n\nfunc TestPass(t *testing.T) {}\nfunc TestHidden(t *testing.T) {}\n'
+fails 'an init that filters and prints plain run and pass lines' forged-init \
+  'test did not run: example.test/forged-init: TestHidden'
+
+module forged-var 'package main\n\nimport (\n\t"flag"\n\t"fmt"\n\t"testing"\n)\n\nvar _ = func() int {\n\ttesting.Init()\n\t_ = flag.Set("test.run", "^TestPass$")\n\tfmt.Println("=== RUN   TestHidden")\n\tfmt.Println("--- PASS: TestHidden (0.00s)")\n\treturn 0\n}()\n\nfunc TestPass(t *testing.T) {}\nfunc TestHidden(t *testing.T) {}\n'
+fails 'a package-level initializer that filters and prints plain run and pass lines' forged-var \
+  'test did not run: example.test/forged-var: TestHidden'
+
+module forged-marked-init 'package main\n\nimport (\n\t"flag"\n\t"fmt"\n\t"testing"\n)\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.run", "^TestPass$")\n\tfmt.Println("\\x16=== RUN   TestHidden")\n\tfmt.Println("\\x16--- PASS: TestHidden (0.00s)")\n}\n\nfunc TestPass(t *testing.T) {}\nfunc TestHidden(t *testing.T) {}\n'
+fails 'an init that filters and prints marked run and pass lines' forged-marked-init \
+  'test did not run: example.test/forged-marked-init: TestHidden'
+
+module filtered-all 'package main\n\nimport (\n\t"flag"\n\t"os"\n\t"testing"\n)\n\nfunc TestMain(m *testing.M) {\n\t_ = flag.Set("test.run", "^$")\n\tos.Exit(m.Run())\n}\n\nfunc TestPass(t *testing.T) {}\n'
+fails 'a TestMain that filters out every test' filtered-all \
+  'package ran no test: example.test/filtered-all'
+assert_contains 'filtered-all names the missed test' "$output" \
+  'test did not run: example.test/filtered-all: TestPass'
+
+module filtered-external 'package main\n\nimport (\n\t"flag"\n\t"testing"\n)\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.run", "^(TestPass|TestExt)$")\n}\n\nfunc TestPass(t *testing.T) {}\n'
+write filtered-external ext_test.go 'package main_test\n\nimport "testing"\n\nfunc TestExt(t *testing.T) {}\nfunc TestHidden(t *testing.T) {}\n'
+fails 'a filtered external test' filtered-external \
+  'test did not run: example.test/filtered-external: TestHidden'
+
+module subtest-spoof 'package main\n\nimport (\n\t"flag"\n\t"testing"\n)\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.run", "^TestPass$")\n}\n\nfunc TestPass(t *testing.T) {\n\tt.Run("TestHidden", func(t *testing.T) {})\n}\nfunc TestHidden(t *testing.T) {}\n'
+fails 'a subtest with the same name as a missed test' subtest-spoof \
+  'test did not run: example.test/subtest-spoof: TestHidden'
+
+module aliased-testing 'package main\n\nimport (\n\t"flag"\n\tgotest "testing"\n)\n\nfunc init() {\n\tgotest.Init()\n\t_ = flag.Set("test.run", "^TestPass$")\n}\n\nfunc TestPass(t *gotest.T) {}\nfunc TestAlias(t *gotest.T) {}\n'
+fails 'a missed test using an aliased testing import' aliased-testing \
+  'test did not run: example.test/aliased-testing: TestAlias'
+
+module dot-testing 'package main\n\nimport (\n\t"flag"\n\t. "testing"\n)\n\nfunc init() {\n\tInit()\n\t_ = flag.Set("test.run", "^TestPass$")\n}\n\nfunc TestPass(t *T) {}\nfunc TestDot(t *T) {}\n'
+fails 'a missed test using a dot testing import' dot-testing \
+  'test did not run: example.test/dot-testing: TestDot'
+
+module bare-test-name 'package main\n\nimport (\n\t"flag"\n\t"testing"\n)\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.run", "^TestPass$")\n}\n\nfunc TestPass(t *testing.T) {}\nfunc Test(t *testing.T) {}\n'
+fails 'a missed test named Test' bare-test-name \
+  'test did not run: example.test/bare-test-name: Test'
+
+module same-name-both "$passing"
+write same-name-both ext_test.go 'package main_test\n\nimport "testing"\n\nfunc TestPass(t *testing.T) {}\n'
+run_step same-name-both
+check 'same test name in internal and external packages passes' "$status" '0'
+
+module non-test-decls 'package main\n\nimport "testing"\n\ntype helper struct{}\n\nfunc (helper) TestMethod(t *testing.T) {}\nfunc Testhelper(x int) {}\n\n// func TestCommented(t *testing.T) {}\nvar _ = `func TestInString(t *testing.T) {}`\n\nfunc TestPass(t *testing.T) {}\n'
+write non-test-decls main.go 'package main\n\nimport "testing"\n\nfunc main() {}\nfunc TestNotATest(t *testing.T) {}\n'
+run_step non-test-decls
+check 'non-test declarations are ignored' "$status" '0'
 
 module partial-exit "$passing"
 write partial-exit sub/sub.go 'package sub\n'
