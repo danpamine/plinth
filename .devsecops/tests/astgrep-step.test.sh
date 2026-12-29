@@ -438,5 +438,125 @@ fi
 assert_contains 'staged shell suppression names the directive' \
   "$(cat "$tmp/pre-commit-sh.log")" "$ignore_marker"
 
+write_named_rule_and_test() {
+  local dir=$1 id=$2
+  cp "$root/config/ast-grep/rules/$id.yml" \
+    "$dir/config/ast-grep/rules/" || exit 1
+  cp "$root/config/ast-grep/tests/$id-test.yml" \
+    "$dir/config/ast-grep/tests/" || exit 1
+}
+
+make_test_module() {
+  local dir=$1 body=$2
+  mkdir -p "$dir/internal/domain" || exit 1
+  cat > "$dir/go.mod" <<'EOF'
+module fixture
+
+go 1.27.5
+EOF
+  printf '%s\n' "$body" > "$dir/internal/domain/sample_test.go"
+}
+
+run_astgrep_step() {
+  local fixture=$1 log=$2
+  PROJECT_ROOT="$fixture" bash "$root/.devsecops/steps/astgrep.sh" >"$log" 2>&1
+}
+
+testmain_exit=$tmp/testmain-exit
+write_config "$testmain_exit"
+write_named_rule_and_test "$testmain_exit" test-main-must-run
+make_test_module "$testmain_exit" 'package domain
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(0)
+}'
+run_astgrep_step "$testmain_exit" "$tmp/testmain-exit.log"
+rc=$?
+check_failure 'TestMain calling os.Exit(0) fails the step' "$rc"
+assert_contains 'TestMain failure names the rule' \
+  "$(cat "$tmp/testmain-exit.log")" 'test-main-must-run'
+assert_contains 'TestMain failure names the file' \
+  "$(cat "$tmp/testmain-exit.log")" 'sample_test.go'
+
+testmain_no_run=$tmp/testmain-no-run
+write_config "$testmain_no_run"
+write_named_rule_and_test "$testmain_no_run" test-main-must-run
+make_test_module "$testmain_no_run" 'package domain
+
+import "testing"
+
+func TestMain(m *testing.M) {}'
+run_astgrep_step "$testmain_no_run" "$tmp/testmain-no-run.log"
+rc=$?
+check_failure 'TestMain without m.Run() fails the step' "$rc"
+assert_contains 'TestMain without m.Run() names the rule' \
+  "$(cat "$tmp/testmain-no-run.log")" 'test-main-must-run'
+assert_contains 'TestMain without m.Run() names the file' \
+  "$(cat "$tmp/testmain-no-run.log")" 'sample_test.go'
+
+testmain_run=$tmp/testmain-run
+write_config "$testmain_run"
+write_named_rule_and_test "$testmain_run" test-main-must-run
+make_test_module "$testmain_run" 'package domain
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	os.Exit(code)
+}'
+run_astgrep_step "$testmain_run" "$tmp/testmain-run.log"
+check 'TestMain storing m.Run() and exiting with variable passes' "$?" '0'
+
+marker_escape=$tmp/marker-escape
+write_config "$marker_escape"
+write_named_rule_and_test "$marker_escape" no-test-event-marker-in-tests
+make_test_module "$marker_escape" 'package domain
+
+const forged = "\x16=== RUN   TestFake"'
+run_astgrep_step "$marker_escape" "$tmp/marker-escape.log"
+rc=$?
+check_failure 'escaped test event marker fails the step' "$rc"
+assert_contains 'escaped marker failure names the rule' \
+  "$(cat "$tmp/marker-escape.log")" 'no-test-event-marker-in-tests'
+assert_contains 'escaped marker failure names the file' \
+  "$(cat "$tmp/marker-escape.log")" 'sample_test.go'
+
+marker_raw=$tmp/marker-raw
+write_config "$marker_raw"
+write_named_rule_and_test "$marker_raw" no-test-event-marker-in-tests
+mkdir -p "$marker_raw/internal/domain" || exit 1
+cat > "$marker_raw/go.mod" <<'EOF'
+module fixture
+
+go 1.27.5
+EOF
+printf 'package domain\n\nconst forged = "\026=== RUN   TestFake"\n' \
+  > "$marker_raw/internal/domain/sample_test.go"
+run_astgrep_step "$marker_raw" "$tmp/marker-raw.log"
+rc=$?
+check_failure 'raw U+0016 byte in test fails the step' "$rc"
+assert_contains 'raw marker failure names the rule' \
+  "$(cat "$tmp/marker-raw.log")" 'no-test-event-marker-in-tests'
+assert_contains 'raw marker failure names the file' \
+  "$(cat "$tmp/marker-raw.log")" 'sample_test.go'
+
+marker_clean=$tmp/marker-clean
+write_config "$marker_clean"
+write_named_rule_and_test "$marker_clean" no-test-event-marker-in-tests
+make_test_module "$marker_clean" 'package domain
+
+const ok = "\\x16=== RUN   TestFake"'
+run_astgrep_step "$marker_clean" "$tmp/marker-clean.log"
+check 'escaped backslash before x16 passes' "$?" '0'
+
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
