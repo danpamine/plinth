@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Pipeline step: go test with the race detector and shuffled order (R-010).
-# A package with no test file or no test run event fails, and so does a
-# module with no tests or a skipped test: the step never passes -short,
-# -skip or -run, rejects skip calls in test files, and fails on any test
-# that reports SKIP at run time.
+# A package with no test file, no executed declared TestXxx function, or any
+# declared TestXxx function that did not execute fails, and so does a module
+# with no tests or a skipped test: the step never passes -short, -skip or -run,
+# rejects skip calls in test files, and fails on any test that reports SKIP at
+# run time. Execution is proved via a -overlay nonce written by each declared
+# test body, not by test2json run events or printed text.
 set -u -o pipefail
 # shellcheck source=../lib/go.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/go.sh"
@@ -38,8 +40,276 @@ go list -f \
   '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... \
   >"$expected_file" || exit 1
 
+list_json=$tmp/list.json
+go list -json ./... >"$list_json" || exit 1
+
+cat <<'EOF' >"$tmp/prepare_tests.go" || exit 1
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"unicode"
+	"unicode/utf8"
+)
+
+type pkgInfo struct {
+	ImportPath   string
+	Dir          string
+	TestGoFiles  []string
+	XTestGoFiles []string
+}
+
+type declEntry struct {
+	id   int
+	pkg  string
+	name string
+}
+
+type edit struct {
+	offset int
+	text   string
+}
+
+func isTestName(name string) bool {
+	if len(name) < len("Test") || name[:len("Test")] != "Test" {
+		return false
+	}
+	if len(name) == len("Test") {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(name[len("Test"):])
+	return !unicode.IsLower(r)
+}
+
+func testingImports(file *ast.File) (map[string]bool, bool) {
+	names := map[string]bool{}
+	dot := false
+	for _, spec := range file.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		if err != nil || path != "testing" {
+			continue
+		}
+		if spec.Name == nil {
+			names["testing"] = true
+			continue
+		}
+		switch spec.Name.Name {
+		case "_":
+		case ".":
+			dot = true
+		default:
+			names[spec.Name.Name] = true
+		}
+	}
+	return names, dot
+}
+
+func isTestingT(expr ast.Expr, names map[string]bool, dot bool) bool {
+	star, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	if ident, ok := star.X.(*ast.Ident); ok {
+		return dot && ident.Name == "T"
+	}
+	sel, ok := star.X.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "T" {
+		return false
+	}
+	ident, ok := sel.X.(*ast.Ident)
+	return ok && names[ident.Name]
+}
+
+func isTestFunc(fn *ast.FuncDecl, names map[string]bool, dot bool) bool {
+	if fn.Recv != nil || fn.Body == nil || !isTestName(fn.Name.Name) {
+		return false
+	}
+	if fn.Type.TypeParams != nil && fn.Type.TypeParams.NumFields() > 0 {
+		return false
+	}
+	if fn.Type.Results != nil && fn.Type.Results.NumFields() > 0 {
+		return false
+	}
+	params := fn.Type.Params
+	if params == nil || len(params.List) != 1 || len(params.List[0].Names) > 1 {
+		return false
+	}
+	return isTestingT(params.List[0].Type, names, dot)
+}
+
+func applyEdits(src []byte, edits []edit) []byte {
+	sort.Slice(edits, func(i, j int) bool {
+		return edits[i].offset < edits[j].offset
+	})
+	var out []byte
+	pos := 0
+	for _, e := range edits {
+		out = append(out, src[pos:e.offset]...)
+		out = append(out, e.text...)
+		pos = e.offset
+	}
+	return append(out, src[pos:]...)
+}
+
+func fatal(err error) {
+	fmt.Fprintf(os.Stderr, "go-test: %v\n", err)
+	os.Exit(1)
+}
+
+func makeNonce() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		fatal(err)
+	}
+	return hex.EncodeToString(b[:])
+}
+
+func main() {
+	nonce := makeNonce()
+	workDir, err := filepath.Abs(".")
+	if err != nil {
+		fatal(err)
+	}
+	proofPath := filepath.Join(workDir, "proof.tsv")
+	proofFile, err := os.OpenFile(proofPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		fatal(err)
+	}
+	if err := proofFile.Close(); err != nil {
+		fatal(err)
+	}
+	overlayDir := filepath.Join(workDir, "overlay")
+	if err := os.MkdirAll(overlayDir, 0o700); err != nil {
+		fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workDir, "nonce.txt"), []byte(nonce+"\n"), 0o600); err != nil {
+		fatal(err)
+	}
+
+	f, err := os.Open(os.Args[1])
+	if err != nil {
+		fatal(err)
+	}
+	defer f.Close()
+
+	dec := json.NewDecoder(f)
+	fset := token.NewFileSet()
+	replace := map[string]string{}
+	var decls []declEntry
+	nextID := 0
+	fileIdx := 0
+
+	for {
+		var pkg pkgInfo
+		err := dec.Decode(&pkg)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			fatal(err)
+		}
+		files := append([]string{}, pkg.TestGoFiles...)
+		files = append(files, pkg.XTestGoFiles...)
+		for _, name := range files {
+			path := filepath.Join(pkg.Dir, name)
+			src, err := os.ReadFile(path)
+			if err != nil {
+				fatal(err)
+			}
+			parsed, err := parser.ParseFile(fset, path, src, 0)
+			if err != nil {
+				fatal(err)
+			}
+			names, dot := testingImports(parsed)
+			if len(names) == 0 && !dot {
+				continue
+			}
+			tokFile := fset.File(parsed.Pos())
+			var edits []edit
+			for _, decl := range parsed.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok || !isTestFunc(fn, names, dot) {
+					continue
+				}
+				id := nextID
+				nextID++
+				decls = append(decls, declEntry{id: id, pkg: pkg.ImportPath, name: fn.Name.Name})
+				stmt := fmt.Sprintf(
+					"if __pf, __pe := __plinth_os_%s.OpenFile(%s, __plinth_os_%s.O_APPEND|__plinth_os_%s.O_WRONLY, 0o600); __pe != nil { panic(__pe) } else { if _, __we := __pf.WriteString(%s); __we != nil { panic(__we) }; if __ce := __pf.Close(); __ce != nil { panic(__ce) } };",
+					nonce, strconv.Quote(proofPath), nonce, nonce, strconv.Quote(fmt.Sprintf("%s\t%d\n", nonce, id)),
+				)
+				edits = append(edits, edit{offset: tokFile.Offset(fn.Body.Lbrace) + 1, text: stmt})
+			}
+			if len(edits) == 0 {
+				continue
+			}
+			lastImportEnd := 0
+			for _, decl := range parsed.Decls {
+				gd, ok := decl.(*ast.GenDecl)
+				if ok && gd.Tok == token.IMPORT {
+					lastImportEnd = tokFile.Offset(gd.End())
+				}
+			}
+			edits = append(edits, edit{
+				offset: lastImportEnd,
+				text:   fmt.Sprintf(";import __plinth_os_%s \"os\";", nonce),
+			})
+			patched := applyEdits(src, edits)
+			dst := filepath.Join(overlayDir, fmt.Sprintf("%d.go", fileIdx))
+			fileIdx++
+			if err := os.WriteFile(dst, patched, 0o600); err != nil {
+				fatal(err)
+			}
+			replace[path] = dst
+		}
+	}
+
+	sort.Slice(decls, func(i, j int) bool {
+		if decls[i].pkg != decls[j].pkg {
+			return decls[i].pkg < decls[j].pkg
+		}
+		if decls[i].name != decls[j].name {
+			return decls[i].name < decls[j].name
+		}
+		return decls[i].id < decls[j].id
+	})
+	var declBuf []byte
+	for _, d := range decls {
+		declBuf = append(declBuf, fmt.Sprintf("%d\t%s\t%s\n", d.id, d.pkg, d.name)...)
+	}
+	if err := os.WriteFile(filepath.Join(workDir, "declared.tsv"), declBuf, 0o600); err != nil {
+		fatal(err)
+	}
+	overlayJSON, err := json.Marshal(struct{ Replace map[string]string }{Replace: replace})
+	if err != nil {
+		fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workDir, "overlay.json"), overlayJSON, 0o600); err != nil {
+		fatal(err)
+	}
+}
+EOF
+
+(cd "$tmp" && go run prepare_tests.go list.json) || exit 1
+declared_file=$tmp/declared.tsv
+proof_file=$tmp/proof.tsv
+overlay_file=$tmp/overlay.json
+IFS= read -r proof_nonce <"$tmp/nonce.txt" || exit 1
+
 events=$tmp/events.jsonl
-go test -json -race -shuffle=on -count=1 ./... >"$events" 2>&1
+go test -json -race -shuffle=on -count=1 -overlay="$overlay_file" ./... \
+  >"$events" 2>&1
 rc=$?
 
 json_helpers='
@@ -331,7 +601,9 @@ if ((rc != 0)); then
   exit 1
 fi
 
-awk -v expected_file="$expected_file" "$json_helpers"'
+awk -v expected_file="$expected_file" -v declared_file="$declared_file" \
+  -v proof_file="$proof_file" -v proof_nonce="$proof_nonce" \
+  "$json_helpers"'
   function handle_line(pkg, line) {
     if (line ~ /^[[:space:]]*--- SKIP/) {
       print line > "/dev/stderr"
@@ -359,6 +631,33 @@ awk -v expected_file="$expected_file" "$json_helpers"'
       }
     }
     close(expected_file)
+    declared_count = 0
+    while ((getline line < declared_file) > 0) {
+      t1 = index(line, "\t")
+      if (t1 > 1) {
+        id = substr(line, 1, t1 - 1)
+        rest = substr(line, t1 + 1)
+        t2 = index(rest, "\t")
+        if (t2 > 1) {
+          pkg = substr(rest, 1, t2 - 1)
+          name = substr(rest, t2 + 1)
+          if (name != "") {
+            declared_count++
+            declared_id[declared_count] = id
+            declared_pkg[declared_count] = pkg
+            declared_name[declared_count] = name
+          }
+        }
+      }
+    }
+    close(declared_file)
+    while ((getline line < proof_file) > 0) {
+      t1 = index(line, "\t")
+      if (t1 > 1 && substr(line, 1, t1 - 1) == proof_nonce) {
+        proved[substr(line, t1 + 1)] = 1
+      }
+    }
+    close(proof_file)
     scount = 0
     skip_seen = 0
     skip_printed = 0
@@ -370,11 +669,6 @@ awk -v expected_file="$expected_file" "$json_helpers"'
     }
     action = ev["Action"]
     pkg = ev["Package"]
-    if (action == "run" && ev["Test"] != "" && pkg != "") {
-      ran[pkg] = 1
-      any_ran = 1
-      next
-    }
     if (action == "skip" && ev["Test"] != "") {
       skip_seen = 1
       if (!skip_printed) {
@@ -399,6 +693,21 @@ awk -v expected_file="$expected_file" "$json_helpers"'
     for (i = 1; i <= scount; i++) {
       print summary[i]
     }
+    missed_count = 0
+    for (i = 1; i <= declared_count; i++) {
+      id = declared_id[i]
+      pkg = declared_pkg[i]
+      name = declared_name[i]
+      if (id in proved) {
+        ran[pkg] = 1
+        any_ran = 1
+      } else if (!((pkg, name) in missed_seen)) {
+        missed_seen[pkg, name] = 1
+        missed_count++
+        missed_pkg[missed_count] = pkg
+        missed_name[missed_count] = name
+      }
+    }
     missing = 0
     for (i = 1; i <= expected_count; i++) {
       pkg = expected[i]
@@ -406,6 +715,10 @@ awk -v expected_file="$expected_file" "$json_helpers"'
         printf "go-test: package ran no test: %s\n", pkg > "/dev/stderr"
         missing = 1
       }
+    }
+    for (i = 1; i <= missed_count; i++) {
+      printf "go-test: test did not run: %s: %s\n", missed_pkg[i], missed_name[i] > "/dev/stderr"
+      missing = 1
     }
     if (!any_ran) {
       print "go-test: the module has no tests" > "/dev/stderr"
