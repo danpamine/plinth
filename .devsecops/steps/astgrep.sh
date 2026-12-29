@@ -4,6 +4,15 @@
 set -u -o pipefail
 root=${PROJECT_ROOT:?PROJECT_ROOT is not set}
 cd "$root" || exit 1
+symlinks=$(find . -path './.git' -prune -o -type l -print) || {
+  printf 'astgrep: failed to scan for symbolic links\n' >&2
+  exit 1
+}
+if [[ -n $symlinks ]]; then
+  printf '%s\n' "$symlinks" | LC_ALL=C sort >&2
+  printf 'astgrep: symbolic links are not allowed\n' >&2
+  exit 1
+fi
 # shellcheck source=../lib/staged.sh
 source "$root/.devsecops/lib/staged.sh"
 staged_skip_unless 'Go files' '\.go$' '\.sh$' '\.ya?ml$' \

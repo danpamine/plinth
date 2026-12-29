@@ -639,5 +639,159 @@ func TestOther(t *testing.T) {
 run_astgrep_step "$osexit_clean" "$tmp/osexit-clean.log"
 check 'other.Exit in test file passes' "$?" '0'
 
+symlink_go=$tmp/symlink-go
+write_config "$symlink_go"
+write_named_rule_and_test "$symlink_go" no-os-env-in-layers
+mkdir -p "$symlink_go/docs/x" "$symlink_go/internal/domain" || exit 1
+cat > "$symlink_go/go.mod" <<'EOF'
+module fixture
+
+go 1.27.5
+EOF
+cat > "$symlink_go/docs/x/home.txt" <<'EOF'
+package domain
+
+import "os"
+
+func Home() string { return os.Getenv("HOME") }
+EOF
+ln -s ../../docs/x/home.txt "$symlink_go/internal/domain/home.go" || exit 1
+run_astgrep_step "$symlink_go" "$tmp/symlink-go.log"
+rc=$?
+check_failure 'symlinked Go file to text file fails the step' "$rc"
+assert_contains 'symlinked Go failure names the link' \
+  "$(cat "$tmp/symlink-go.log")" 'internal/domain/home.go'
+assert_contains 'symlinked Go failure names symbolic links' \
+  "$(cat "$tmp/symlink-go.log")" 'symbolic link'
+
+symlink_docs=$tmp/symlink-docs
+write_config "$symlink_docs"
+write_rule "$symlink_docs"
+write_test "$symlink_docs" \
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+mkdir -p "$symlink_docs/docs" || exit 1
+printf 'note\n' > "$symlink_docs/docs/target.txt"
+ln -s target.txt "$symlink_docs/docs/link.txt" || exit 1
+run_astgrep_step "$symlink_docs" "$tmp/symlink-docs.log"
+rc=$?
+check_failure 'symlink outside Go directories fails the step' "$rc"
+assert_contains 'docs symlink failure names the link' \
+  "$(cat "$tmp/symlink-docs.log")" 'docs/link.txt'
+assert_contains 'docs symlink failure names symbolic links' \
+  "$(cat "$tmp/symlink-docs.log")" 'symbolic link'
+
+symlink_hidden=$tmp/symlink-hidden
+write_config "$symlink_hidden"
+write_rule "$symlink_hidden"
+write_test "$symlink_hidden" \
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+make_module "$symlink_hidden" 'package domain
+
+func Answer() int { return 42 }'
+mkdir -p "$symlink_hidden/.hidden" || exit 1
+printf 'note\n' > "$symlink_hidden/.hidden/target"
+ln -s target "$symlink_hidden/.hidden/link" || exit 1
+run_astgrep_step "$symlink_hidden" "$tmp/symlink-hidden.log"
+rc=$?
+check_failure 'symlink in hidden directory fails the step' "$rc"
+assert_contains 'hidden symlink failure names the link' \
+  "$(cat "$tmp/symlink-hidden.log")" '.hidden/link'
+
+symlink_ignored=$tmp/symlink-ignored
+write_config "$symlink_ignored"
+write_rule "$symlink_ignored"
+write_test "$symlink_ignored" \
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+make_module "$symlink_ignored" 'package domain
+
+func Answer() int { return 42 }'
+printf 'ignored/\n' > "$symlink_ignored/.gitignore"
+mkdir -p "$symlink_ignored/ignored" || exit 1
+printf 'note\n' > "$symlink_ignored/ignored/target"
+ln -s target "$symlink_ignored/ignored/link" || exit 1
+(cd "$symlink_ignored" && git init -q .) || exit 1
+run_astgrep_step "$symlink_ignored" "$tmp/symlink-ignored.log"
+rc=$?
+check_failure 'symlink in gitignored directory fails the step' "$rc"
+assert_contains 'gitignored symlink failure names the link' \
+  "$(cat "$tmp/symlink-ignored.log")" 'ignored/link'
+
+symlink_dangling=$tmp/symlink-dangling
+write_config "$symlink_dangling"
+write_rule "$symlink_dangling"
+write_test "$symlink_dangling" \
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+make_module "$symlink_dangling" 'package domain
+
+func Answer() int { return 42 }'
+ln -s does-not-exist.txt "$symlink_dangling/dangling.txt" || exit 1
+run_astgrep_step "$symlink_dangling" "$tmp/symlink-dangling.log"
+rc=$?
+check_failure 'dangling symlink fails the step' "$rc"
+assert_contains 'dangling symlink failure names the link' \
+  "$(cat "$tmp/symlink-dangling.log")" 'dangling.txt'
+
+symlink_dir=$tmp/symlink-dir
+write_config "$symlink_dir"
+write_rule "$symlink_dir"
+write_test "$symlink_dir" \
+  '    package domain
+    func Answer() int { return 42 }' \
+  '    package domain
+    // forbidden comment
+    func Answer() int { return 42 }'
+make_module "$symlink_dir" 'package domain
+
+func Answer() int { return 42 }'
+ln -s internal/domain "$symlink_dir/dir-link" || exit 1
+run_astgrep_step "$symlink_dir" "$tmp/symlink-dir.log"
+rc=$?
+check_failure 'symlink to directory fails the step' "$rc"
+assert_contains 'directory symlink failure names the link' \
+  "$(cat "$tmp/symlink-dir.log")" 'dir-link'
+
+symlink_pre_commit=$tmp/symlink-pre-commit
+init_go_fixture "$symlink_pre_commit"
+printf 'note\n' > "$symlink_pre_commit/target.txt"
+ln -s target.txt "$symlink_pre_commit/notes.md" || exit 1
+(cd "$symlink_pre_commit" && git add target.txt notes.md)
+run_step_in_mode "$symlink_pre_commit" pre-commit "$tmp/symlink-pre-commit.log"
+rc=$?
+check_failure 'staged non-code symlink fails in pre-commit' "$rc"
+total=$((total + 1))
+if [ "$rc" -ne 10 ]; then
+  printf '[ OK ] staged non-code symlink is not skipped\n'
+else
+  printf '[FAIL] staged non-code symlink is not skipped: exited 10\n'
+  failures=$((failures + 1))
+fi
+assert_contains 'staged non-code symlink failure names the link' \
+  "$(cat "$tmp/symlink-pre-commit.log")" 'notes.md'
+
+symlink_git=$tmp/symlink-git
+init_go_fixture "$symlink_git"
+make_module "$symlink_git" 'package domain
+
+func Answer() int { return 42 }'
+ln -s HEAD "$symlink_git/.git/custom-link" || exit 1
+run_astgrep_step "$symlink_git" "$tmp/symlink-git.log"
+check 'symlink inside .git passes' "$?" '0'
+
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
