@@ -103,7 +103,7 @@ while IFS= read -r commit; do
     changed=$(git diff-tree --cc --no-commit-id --name-only -r "$commit" \
       -- "${protected[@]}") || fail "cannot inspect commit $commit"
   else
-    changed=$(git diff-tree --no-commit-id --name-only -r "$commit" \
+    changed=$(git diff-tree --root --no-commit-id --name-only -r "$commit" \
       -- "${protected[@]}") || fail "cannot inspect commit $commit"
   fi
   [[ -n $changed ]] || continue
