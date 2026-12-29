@@ -123,8 +123,7 @@ register_step 'pre-commit ci' markdown 'Markdown lint' '' \
   "$SCRIPT_DIR/steps/markdown.sh" \
   '*.md *.markdown *rumdl.toml *markdownlint* pyproject.toml .devsecops/tools.lock'
 register_step 'pre-commit ci' astgrep 'ast-grep' '' \
-  "$SCRIPT_DIR/steps/astgrep.sh" \
-  '*.go *.sh hooks/ *.yml *.yaml config/ast-grep/ .devsecops/tools.lock'
+  "$SCRIPT_DIR/steps/astgrep.sh"
 register_step 'pre-commit ci' ast-rules-catalog 'AST rules catalog' '' \
   "$SCRIPT_DIR/steps/ast-rules-catalog.sh" \
   'config/ast-grep/rules/ docs/AST-RULES.md'
