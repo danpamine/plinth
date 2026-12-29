@@ -393,7 +393,8 @@ TEST
 test_workflow_sets_pipeline_base() {
   local text
   text=$(cat "$workflow")
-  assert_contains "$text" 'PIPELINE_BASE: ${{ github.event.pull_request.base.sha }}'
+  assert_contains "$text" \
+    "PIPELINE_BASE: \${{ github.event_name == 'pull_request' && format('refs/remotes/origin/{0}', github.event.repository.default_branch) || '' }}"
 }
 
 run_test() {
