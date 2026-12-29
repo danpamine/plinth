@@ -21,9 +21,9 @@
 # '@progress ' is shown at once as 'label: text'.
 #
 # A step may declare the paths it reads (pathspecs, 5th argument of
-# engine_add_step). PIPELINE_CHANGED_FILE names a file with one changed path
-# per line; when it is unset or unreadable the changed paths are unknown and
-# every step runs. When they are known and none matches an input of a step,
+# engine_add_step). PIPELINE_CHANGED_FILE names a file with NUL-separated
+# changed paths; when it is unset or unreadable the changed paths are unknown
+# and every step runs. When they are known and none matches an input of a step,
 # the step is skipped with the reason 'no input changed'. The script of the
 # step, the runner, the engine, the logging helper and lib/ always count as
 # inputs. A pathspec ends in / for a directory, or is a glob whose * also
@@ -83,7 +83,7 @@ engine_path_matches() {
 # engine_inputs_changed <pathspec>...: succeeds when a changed path matches.
 engine_inputs_changed() {
   local path
-  while IFS= read -r path; do
+  while IFS= read -r -d '' path || [[ -n $path ]]; do
     [[ -n $path ]] || continue
     engine_path_matches "$path" "$@" && return 0
   done <"$PIPELINE_CHANGED_FILE"

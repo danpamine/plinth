@@ -56,6 +56,26 @@ assert_file_absent() {
   [ ! -e "$1" ] || fail "unexpected file: $1"
 }
 
+nul_file_contains() {
+  local file=$1 needle=$2 entry
+  while IFS= read -r -d '' entry; do
+    if [[ $entry == "$needle" ]]; then
+      return 0
+    fi
+  done <"$file"
+  return 1
+}
+
+assert_nul_contains() {
+  nul_file_contains "$1" "$2" || fail "missing NUL-separated path: $2"
+}
+
+assert_nul_not_contains() {
+  if nul_file_contains "$1" "$2"; then
+    fail "unexpected NUL-separated path: $2"
+  fi
+}
+
 mkdir -p "$tmp/steps"
 cat >"$tmp/steps/mark-a.sh" <<'STEP'
 #!/usr/bin/env bash
@@ -74,7 +94,8 @@ exit 0
 STEP
 
 run_engine_fixture() {
-  local changed_mode=$1 changed_content=$2 inputs_a=$3
+  local changed_mode=$1 inputs_a=$2
+  shift 2
   rm -f "$tmp/marker-a" "$tmp/marker-b" "$tmp/marker-c" "$tmp/changed"
   export RUNNER_COLOR=never
   export PROJECT_ROOT=$root
@@ -84,7 +105,10 @@ run_engine_fixture() {
   export MARKER_C="$tmp/marker-c"
   case $changed_mode in
     file)
-      printf '%s' "$changed_content" >"$tmp/changed"
+      : >"$tmp/changed"
+      if (($# > 0)); then
+        printf '%s\0' "$@" >"$tmp/changed"
+      fi
       export PIPELINE_CHANGED_FILE="$tmp/changed"
       ;;
     missing)
@@ -106,7 +130,7 @@ run_engine_fixture() {
 
 test_skips_when_no_input_changed() {
   local out status
-  out=$(run_engine_fixture file $'README.md\n' 'internal/ *.go')
+  out=$(run_engine_fixture file 'internal/ *.go' 'README.md')
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[SKIP] Step A: no input changed (0s)'
@@ -115,7 +139,7 @@ test_skips_when_no_input_changed() {
   assert_file_present "$tmp/marker-b"
   assert_file_present "$tmp/marker-c"
 
-  out=$(run_engine_fixture file '' 'internal/ *.go')
+  out=$(run_engine_fixture file 'internal/ *.go')
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[SKIP] Step A: no input changed (0s)'
@@ -125,25 +149,59 @@ test_skips_when_no_input_changed() {
 
 test_runs_on_matching_pathspecs() {
   local out status
-  out=$(run_engine_fixture file $'docs/guide.md\n' 'docs/guide.md')
+  out=$(run_engine_fixture file 'docs/guide.md' 'docs/guide.md')
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[ OK ] Step A ('
   assert_file_present "$tmp/marker-a"
 
-  out=$(run_engine_fixture file $'internal/domain/a.go\n' 'internal/')
+  out=$(run_engine_fixture file 'internal/' 'internal/domain/a.go')
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[ OK ] Step A ('
   assert_file_present "$tmp/marker-a"
 
-  out=$(run_engine_fixture file $'internal-other/a.go\n' 'internal/')
+  out=$(run_engine_fixture file 'internal/' 'internal-other/a.go')
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[SKIP] Step A: no input changed (0s)'
   assert_file_absent "$tmp/marker-a"
 
-  out=$(run_engine_fixture file $'internal/domain/a.go\n' '*.go')
+  out=$(run_engine_fixture file '*.go' 'internal/domain/a.go')
+  status=$?
+  assert_status 0 "$status"
+  assert_contains "$out" '[ OK ] Step A ('
+  assert_file_present "$tmp/marker-a"
+}
+
+test_runs_on_special_filenames() {
+  local out status path non_ascii
+  non_ascii=$(printf 'internal/domain/caf\303\251.go')
+  for path in \
+    $'internal/domain/a\tb.go' \
+    $'internal/domain/a\nb.go' \
+    'internal/domain/a"b.go' \
+    "$non_ascii"; do
+    out=$(run_engine_fixture file '*.go' "$path")
+    status=$?
+    assert_status 0 "$status"
+    assert_contains "$out" '[ OK ] Step A ('
+    assert_file_present "$tmp/marker-a"
+
+    out=$(run_engine_fixture file 'internal/' "$path")
+    status=$?
+    assert_status 0 "$status"
+    assert_contains "$out" '[ OK ] Step A ('
+    assert_file_present "$tmp/marker-a"
+  done
+
+  out=$(run_engine_fixture file 'internal/ *.go' $'docs/a\nb.md')
+  status=$?
+  assert_status 0 "$status"
+  assert_contains "$out" '[SKIP] Step A: no input changed (0s)'
+  assert_file_absent "$tmp/marker-a"
+
+  out=$(run_engine_fixture file '*.go' $'docs/a\nb.md' $'internal/domain/a\tb.go')
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[ OK ] Step A ('
@@ -157,7 +215,7 @@ test_implicit_inputs_run_the_step() {
     .devsecops/engine.sh \
     .devsecops/logging.sh \
     .devsecops/lib/go.sh; do
-    out=$(run_engine_fixture file "${path}"$'\n' 'docs/')
+    out=$(run_engine_fixture file 'docs/' "$path")
     status=$?
     assert_status 0 "$status"
     assert_contains "$out" '[ OK ] Step A ('
@@ -175,7 +233,7 @@ STEP
     export PROJECT_ROOT="$tmp/repo"
     export RUNNER_MODE=ci
     export MARKER_OWN="$tmp/marker-own"
-    printf '.devsecops/steps/own.sh\n' >"$tmp/changed-own"
+    printf '.devsecops/steps/own.sh\0' >"$tmp/changed-own"
     export PIPELINE_CHANGED_FILE="$tmp/changed-own"
     rm -f "$tmp/marker-own"
     source "$logging"
@@ -191,13 +249,13 @@ STEP
 
 test_unknown_changed_paths_run_every_step() {
   local out status
-  out=$(run_engine_fixture unset '' 'docs/')
+  out=$(run_engine_fixture unset 'docs/')
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[ OK ] Step A ('
   assert_file_present "$tmp/marker-a"
 
-  out=$(run_engine_fixture missing '' 'docs/')
+  out=$(run_engine_fixture missing 'docs/')
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[ OK ] Step A ('
@@ -241,7 +299,7 @@ STEP
 }
 
 test_runner_changed_paths_per_mode() {
-  local repo=$tmp/git-repo out status captured=$tmp/captured base_sha captured_text
+  local repo=$tmp/git-repo out status captured=$tmp/captured base_sha
   make_runner_git_repo "$repo"
   export CAPTURE_CHANGED="$captured"
 
@@ -256,8 +314,7 @@ test_runner_changed_paths_per_mode() {
   assert_status 0 "$status"
   assert_contains "$out" '[ OK ] Markdown lint ('
   assert_contains "$out" '[SKIP] Go format: no input changed (0s)'
-  captured_text=$(cat "$captured")
-  assert_contains "$captured_text" 'README.md'
+  assert_nul_contains "$captured" 'README.md'
 
   git -C "$repo" commit -q -m 'update readme'
   rm -f "$captured"
@@ -282,9 +339,8 @@ test_runner_changed_paths_per_mode() {
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[SKIP] Go build: no input changed (0s)'
-  captured_text=$(cat "$captured")
-  assert_contains "$captured_text" 'README.md'
-  assert_contains "$captured_text" 'docs-note.txt'
+  assert_nul_contains "$captured" 'README.md'
+  assert_nul_contains "$captured" 'docs-note.txt'
 
   rm -f "$captured"
   out=$(
@@ -317,9 +373,130 @@ test_runner_changed_paths_per_mode() {
   assert_status 0 "$status"
   assert_contains "$out" '[ OK ] Markdown lint ('
   assert_contains "$out" '[SKIP] Go build: no input changed (0s)'
-  captured_text=$(cat "$captured")
-  assert_contains "$captured_text" 'README.md'
-  assert_not_contains "$captured_text" 'docs-note.txt'
+  assert_nul_contains "$captured" 'README.md'
+  assert_nul_not_contains "$captured" 'docs-note.txt'
+}
+
+test_runner_special_filenames() {
+  local repo=$tmp/special-repo out status captured=$tmp/special-captured
+  local non_ascii fname idx=0 base_sha real_git fake_bin=$tmp/fake-git-bin
+  non_ascii=$(printf 'caf\303\251.go')
+  make_runner_git_repo "$repo"
+  export CAPTURE_CHANGED="$captured"
+
+  for fname in \
+    $'a\tb.go' \
+    $'a\nb.go' \
+    'a"b.go' \
+    "$non_ascii"; do
+    idx=$((idx + 1))
+    base_sha=$(git -C "$repo" rev-parse HEAD)
+    git -C "$repo" update-ref refs/remotes/origin/main "$base_sha"
+    printf 'package main\n' >"$repo/$fname"
+    git -C "$repo" add -- "$fname"
+
+    rm -f "$captured"
+    out=$(
+      env -u PIPELINE_BASE -u PIPELINE_CHANGED_FILE \
+        RUNNER_COLOR=never "$repo/.devsecops/runner.sh" pre-commit 2>&1
+    )
+    status=$?
+    assert_status 0 "$status"
+    assert_contains "$out" '[ OK ] Go format ('
+    assert_contains "$out" '[ OK ] ast-grep ('
+    assert_contains "$out" '[SKIP] Markdown lint: no input changed (0s)'
+    assert_nul_contains "$captured" "$fname"
+
+    git -C "$repo" commit -q -m "add special $idx"
+    rm -f "$captured"
+    out=$(
+      env -u PIPELINE_BASE -u PIPELINE_CHANGED_FILE \
+        RUNNER_COLOR=never "$repo/.devsecops/runner.sh" pre-push 2>&1
+    )
+    status=$?
+    assert_status 0 "$status"
+    assert_contains "$out" '[ OK ] Go build ('
+    assert_contains "$out" '[ OK ] Go coverage ('
+    assert_nul_contains "$captured" "$fname"
+
+    rm -f "$captured"
+    out=$(
+      PIPELINE_BASE="$base_sha" \
+        RUNNER_COLOR=never "$repo/.devsecops/runner.sh" ci 2>&1
+    )
+    status=$?
+    assert_status 0 "$status"
+    assert_contains "$out" '[ OK ] Go build ('
+    assert_contains "$out" '[ OK ] Go coverage ('
+    assert_contains "$out" '[ OK ] ast-grep ('
+    assert_contains "$out" '[SKIP] Markdown lint: no input changed (0s)'
+    assert_nul_contains "$captured" "$fname"
+  done
+
+  base_sha=$(git -C "$repo" rev-parse HEAD)
+  git -C "$repo" update-ref refs/remotes/origin/main "$base_sha"
+  printf 'package main\n' >"$repo/"$'untracked\tfile.go'
+  rm -f "$captured"
+  out=$(
+    env -u PIPELINE_BASE -u PIPELINE_CHANGED_FILE \
+      RUNNER_COLOR=never "$repo/.devsecops/runner.sh" pre-push 2>&1
+  )
+  status=$?
+  assert_status 0 "$status"
+  assert_contains "$out" '[ OK ] Go build ('
+  assert_nul_contains "$captured" $'untracked\tfile.go'
+
+  real_git=$(command -v git)
+  mkdir -p "$fake_bin"
+  cat >"$fake_bin/git" <<GITWRAP
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [[ \$arg == ls-files ]]; then
+    exit 1
+  fi
+done
+exec "$real_git" "\$@"
+GITWRAP
+  chmod +x "$fake_bin/git"
+  rm -f "$captured"
+  out=$(
+    env -u PIPELINE_BASE -u PIPELINE_CHANGED_FILE \
+      PATH="$fake_bin:$PATH" \
+      RUNNER_COLOR=never "$repo/.devsecops/runner.sh" pre-push 2>&1
+  )
+  status=$?
+  assert_status 0 "$status"
+  assert_contains "$out" '[ OK ] Go build ('
+  [ "$(cat "$captured")" = '<UNSET>' ] ||
+    fail "expected unset PIPELINE_CHANGED_FILE when ls-files fails"
+
+  local nogit=$tmp/nogit-repo
+  mkdir -p "$nogit/.devsecops/steps"
+  cp "$runner" "$engine" "$logging" "$nogit/.devsecops/"
+  for step in "$root"/.devsecops/steps/*.sh; do
+    printf '#!/usr/bin/env bash\nexit 0\n' \
+      >"$nogit/.devsecops/steps/${step##*/}"
+  done
+  cat >"$nogit/.devsecops/steps/secrets.sh" <<'STEP'
+#!/usr/bin/env bash
+if [[ -n ${PIPELINE_CHANGED_FILE:-} && -r $PIPELINE_CHANGED_FILE ]]; then
+  cat "$PIPELINE_CHANGED_FILE" >"$CAPTURE_CHANGED"
+else
+  printf '<UNSET>\n' >"$CAPTURE_CHANGED"
+fi
+exit 0
+STEP
+  chmod +x "$nogit/.devsecops/steps/"*.sh
+  rm -f "$captured"
+  out=$(
+    env -u PIPELINE_BASE -u PIPELINE_CHANGED_FILE \
+      RUNNER_COLOR=never "$nogit/.devsecops/runner.sh" pre-commit 2>&1
+  )
+  status=$?
+  assert_status 0 "$status"
+  assert_contains "$out" '[ OK ] Go format ('
+  [ "$(cat "$captured")" = '<UNSET>' ] ||
+    fail "expected unset PIPELINE_CHANGED_FILE when pre-commit git diff fails"
 }
 
 test_self_tests_step_skips_by_inputs() {
@@ -346,7 +523,7 @@ TEST
     printf 'exit 0\n'
   } >"$fix/tests/late.test.sh"
 
-  printf 'README.md\n' >"$changed"
+  printf 'README.md\0' >"$changed"
   out=$(SELF_TESTS_ROOT="$fix" PIPELINE_CHANGED_FILE="$changed" \
     bash "$self_tests_step" 2>&1)
   status=$?
@@ -361,13 +538,17 @@ TEST
   local trigger
   for trigger in \
     docs/guide.md \
+    $'docs/a\tb.md' \
+    $'docs/a\nb.md' \
+    'docs/a"b.md' \
+    "$(printf 'docs/caf\303\251.md')" \
     tests/declared.test.sh \
     .devsecops/steps/self-tests.sh \
     .devsecops/runner.sh \
     .devsecops/engine.sh \
     .devsecops/logging.sh \
     .devsecops/lib/go.sh; do
-    printf '%s\n' "$trigger" >"$changed"
+    printf '%s\0' "$trigger" >"$changed"
     out=$(SELF_TESTS_ROOT="$fix" PIPELINE_CHANGED_FILE="$changed" \
       bash "$self_tests_step" 2>&1)
     status=$?
@@ -382,7 +563,7 @@ TEST
   assert_contains "$out" 'declared ran'
 
   rm -f "$fix/tests/undeclared.test.sh" "$fix/tests/late.test.sh"
-  printf 'README.md\n' >"$changed"
+  printf 'README.md\0' >"$changed"
   out=$(SELF_TESTS_ROOT="$fix" PIPELINE_CHANGED_FILE="$changed" \
     bash "$self_tests_step" 2>&1)
   status=$?
@@ -410,11 +591,14 @@ run_test() {
 
 run_test "skips a step when no input changed" test_skips_when_no_input_changed
 run_test "runs a step on matching pathspecs" test_runs_on_matching_pathspecs
+run_test "runs a step on special filenames" test_runs_on_special_filenames
 run_test "implicit inputs run the step" test_implicit_inputs_run_the_step
 run_test "unknown changed paths run every step" \
   test_unknown_changed_paths_run_every_step
 run_test "runner collects changed paths per mode" \
   test_runner_changed_paths_per_mode
+run_test "runner handles special filenames and listing failures" \
+  test_runner_special_filenames
 run_test "self-tests step skips test files by inputs" \
   test_self_tests_step_skips_by_inputs
 run_test "workflow sets PIPELINE_BASE for pull requests" \

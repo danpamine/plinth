@@ -17,24 +17,33 @@ set -u -o pipefail
 # staged files, or a pattern is not a valid regular expression, the step
 # runs: a failed filter must never hide a check.
 staged_skip_unless() {
-  local what=$1 files file pattern match_status
+  local what=$1 tmp file pattern match_status found=0 invalid=0
   shift
   [[ ${RUNNER_MODE:-} == pre-commit ]] || return 0
-  files=$(git -c core.quotePath=false diff --cached --name-only \
-    --diff-filter=ACMR 2>/dev/null) || return 0
-  while IFS= read -r file; do
+  tmp=$(mktemp "${TMPDIR:-/tmp}/plinth-staged.XXXXXX") || return 0
+  if ! git diff --cached --name-only --diff-filter=ACMR -z \
+    >"$tmp" 2>/dev/null; then
+    rm -f "$tmp"
+    return 0
+  fi
+  while IFS= read -r -d '' file || [[ -n $file ]]; do
     [[ -n $file ]] || continue
     for pattern in "$@"; do
       [[ $file =~ $pattern ]]
       match_status=$?
       if (( match_status > 1 )); then
-        return 0
+        invalid=1
+        break
       fi
       if (( match_status == 0 )); then
-        return 0
+        found=1
+        break
       fi
     done
-  done <<<"$files"
+    (( found || invalid )) && break
+  done <"$tmp"
+  rm -f "$tmp"
+  (( found || invalid )) && return 0
   printf 'no staged %s\n' "$what"
   exit 10
 }

@@ -108,6 +108,11 @@ write untested b/b.go "$half"
 fails 'a package without tests' untested \
   'go-coverage: example.test/untested/b: b.go lines'
 
+module tab
+write tab $'b/tab\tfile.go' "$half"
+fails 'an uncovered Go file with a tab in its name' tab \
+  $'go-coverage: example.test/tab/b: tab\tfile.go lines'
+
 module exit
 write exit b/b.go "$half"
 write exit b/b_test.go 'package b
