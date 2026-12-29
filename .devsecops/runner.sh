@@ -137,6 +137,9 @@ register_step 'pre-push ci' go-lint 'Go lint' '' \
 register_step 'pre-push ci' go-test 'Go test' '' \
   "$SCRIPT_DIR/steps/go-test.sh" \
   '*.go go.mod go.sum internal/ cmd/ config/architecture/'
+register_step 'pre-push ci' go-architecture 'Go architecture' '' \
+  "$SCRIPT_DIR/steps/go-architecture.sh" \
+  '*.go go.mod go.sum internal/ cmd/ config/architecture/'
 register_step 'pre-push ci' go-licenses 'Go licenses' '' \
   "$SCRIPT_DIR/steps/go-licenses.sh" \
   'go.mod go.sum config/go-licence-detector.json .devsecops/tools.lock'

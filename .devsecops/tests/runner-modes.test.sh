@@ -46,9 +46,9 @@ ci=$(steps_of ci)
 check 'pre-commit holds the fast checks of the commit' "$pre_commit" \
   'go-format markdown astgrep ast-rules-catalog secrets'
 check 'pre-push holds the heavier checks' "$pre_push" \
-  'self-tests go-build dependencies go-vet go-lint go-test go-licenses go-coverage guard'
+  'self-tests go-build dependencies go-vet go-lint go-test go-architecture go-licenses go-coverage guard'
 check 'ci runs every step' "$ci" \
-  'self-tests go-build go-format tools-lock dependencies markdown astgrep ast-rules-catalog go-vet go-lint go-test go-licenses go-coverage secrets sbom vulnerability guard'
+  'self-tests go-build go-format tools-lock dependencies markdown astgrep ast-rules-catalog go-vet go-lint go-test go-architecture go-licenses go-coverage secrets sbom vulnerability guard'
 
 repeated=''
 for id in $pre_commit; do
