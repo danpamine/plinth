@@ -78,11 +78,10 @@ when an entry has no rule file, or when an entry has no reason.
   use real timers (ADR-010, ER-004). Inject the clock.
 - `no-test-main-in-tests`: No `TestMain` function in test files, including
   the root package and any parameter list (F-02 of v0.0.5, ER-010). A
-  `TestMain` can skip `m.Run()`, filter tests or print a forged
-  `=== RUN   Test...` line, which `test2json` accepts without its U+0016
-  marker until it has seen one. This rule does not stop a regular test
-  from printing a run event line (tracked in #307) or package-level
-  variable initializers.
+  `TestMain` can skip `m.Run()` or filter tests. This rule does not stop
+  package-level variable initializers, which can filter tests too. The
+  `go-test` step does not take a run event line as proof that a test ran;
+  the limits of its proof are in `docs/reviews/v0.0.6.md`.
 - `no-third-party-in-domain`: `internal/domain` never imports third-party
   modules. Keep the domain pure (ADR-010).
 - `no-trivial-assertion`: An assertion that can never fail proves nothing and
