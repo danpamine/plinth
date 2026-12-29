@@ -29,3 +29,4 @@ Only the latest release and the `main` branch receive fixes.
 
 If you find a real secret in the repository or its history, report it
 privately as above. Never test with someone else's credentials.
+tampered

@@ -16,3 +16,4 @@ the pinned tools. Run `make` to list the other targets.
 
 plinth is licensed under [Apache-2.0](LICENSE). The files it writes into a
 generated project are covered by [OUTPUT-LICENSE.md](OUTPUT-LICENSE.md).
+
