@@ -49,5 +49,5 @@ jobs:
       - name: Run ci pipeline
         run: .devsecops/runner.sh ci
         env:
-          GUARD_BASE: ${{ github.event.before }}
+          GUARD_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PIPELINE_BASE: ${{ github.event.pull_request.base.sha }}
