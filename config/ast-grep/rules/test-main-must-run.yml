@@ -1,0 +1,48 @@
+id: test-main-must-run
+language: go
+severity: error
+message: 'TestMain must call m.Run() and must not call os.Exit with an integer literal.'
+files:
+  - '**/*_test.go'
+rule:
+  kind: function_declaration
+  all:
+    - has:
+        field: name
+        regex: '^TestMain$'
+    - has:
+        field: parameters
+        has:
+          kind: parameter_declaration
+          all:
+            - has:
+                field: name
+                pattern: $M
+            - has:
+                field: type
+                pattern: '*testing.M'
+    - any:
+        - not:
+            has:
+              field: body
+              has:
+                stopBy: end
+                pattern: $M.Run()
+        - has:
+            field: body
+            has:
+              stopBy: end
+              kind: call_expression
+              all:
+                - has:
+                    field: function
+                    kind: selector_expression
+                    regex: '^os\.Exit$'
+                - has:
+                    field: arguments
+                    has:
+                      any:
+                        - kind: int_literal
+                        - kind: unary_expression
+                          has:
+                            kind: int_literal
