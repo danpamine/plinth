@@ -102,7 +102,11 @@ assert_contains 'setup-go enables caching' "$text" 'cache: true'
 assert_contains 'workflow grants only read permission' "$text" \
   'contents: read'
 assert_contains 'workflow runs on pushes to main' "$text" 'push:'
-assert_contains 'workflow passes the push before SHA to the guard' "$text" \
+assert_contains \
+  'workflow passes the PR base SHA or push before SHA to the guard' "$text" \
+  'GUARD_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}'
+assert_not_contains \
+  'workflow never passes only github.event.before to the guard' "$text" \
   'GUARD_BASE: ${{ github.event.before }}'
 assert_not_contains 'workflow never uses pull_request_target' "$text" \
   'pull_request_target'
@@ -503,6 +507,85 @@ check_failure 'guard workflow fails when PR head commit is missing' "$rc"
 
 check 'guard workflow cleans up its temporary files' \
   "$(find "$run_tmp" -mindepth 1 | wc -l | tr -d ' ')" '0'
+
+ci_linux_job=$(awk '
+  /^  ci-linux:$/ { in_job = 1; print; next }
+  in_job && /^  [A-Za-z0-9_-]+:/ { exit }
+  in_job { print }
+' "$workflow")
+ci_guard_base=$(printf '%s\n' "$ci_linux_job" |
+  sed -n 's/^[[:space:]]*GUARD_BASE:[[:space:]]*//p')
+
+ci_guard_base_for() {
+  local expr=$1 event=$2 pr_base=$3 before=$4
+  case $expr in
+    '${{ github.event.pull_request.base.sha || github.event.before }}')
+      if [[ $event == pull_request && -n $pr_base ]]; then
+        printf '%s\n' "$pr_base"
+      else
+        printf '%s\n' "$before"
+      fi
+      ;;
+    '${{ github.event.before }}')
+      printf '%s\n' "$before"
+      ;;
+    *)
+      printf 'unexpected-expr:%s\n' "$expr"
+      return 1
+      ;;
+  esac
+}
+
+pr_base_sample='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+pr_before_sample='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+check 'ci-linux resolves GUARD_BASE to the PR base SHA on pull requests' \
+  "$(ci_guard_base_for "$ci_guard_base" pull_request \
+    "$pr_base_sample" "$pr_before_sample")" \
+  "$pr_base_sample"
+check 'ci-linux resolves GUARD_BASE to github.event.before on pushes' \
+  "$(ci_guard_base_for "$ci_guard_base" push '' "$pr_before_sample")" \
+  "$pr_before_sample"
+
+ci_sync_base=$(ci_guard_base_for "$ci_guard_base" pull_request \
+  "$sync_base" "$earlier_head")
+PROJECT_ROOT="$sync_repo/pr" GUARD_BASE="$ci_sync_base" \
+  bash "$guard" > "$tmp/ci-sync.log" 2>&1
+rc=$?
+check_failure 'ci-linux guard step fails on an unsigned earlier PR push' "$rc"
+assert_contains 'ci-linux earlier push failure reports unsigned commit' \
+  "$(cat "$tmp/ci-sync.log")" 'unsigned or untrusted'
+assert_contains 'ci-linux earlier push failure names AGENTS.md' \
+  "$(cat "$tmp/ci-sync.log")" 'AGENTS.md'
+
+key_b=$tmp/added
+ssh-keygen -q -t ed25519 -N '' -C 'added@example.com' -f "$key_b" \
+  >/dev/null 2>&1 || exit 1
+ci_key_repo=$tmp/ci-key
+ci_key_base=$(make_guard_repo "$ci_key_repo")
+clone_pr_repo "$ci_key_repo"
+bash "$guard" --signer-key "$key_b.pub" \
+  >> "$ci_key_repo/pr/allowed_signers" || exit 1
+git -C "$ci_key_repo/pr" add allowed_signers || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$ci_key_repo/pr" -c gpg.format=ssh \
+  -c user.signingkey="$key_a.pub" commit -q -S \
+  -m 'chore(repo): add second signer key' || exit 1
+ci_key_earlier=$(git -C "$ci_key_repo/pr" rev-parse HEAD)
+printf 'signed with added key\n' > "$ci_key_repo/pr/SECURITY.md" || exit 1
+git -C "$ci_key_repo/pr" add SECURITY.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$ci_key_repo/pr" -c gpg.format=ssh \
+  -c user.signingkey="$key_b.pub" commit -q -S \
+  -m 'docs(repo): edit security with added key' || exit 1
+ci_key_guard_base=$(ci_guard_base_for "$ci_guard_base" pull_request \
+  "$ci_key_base" "$ci_key_earlier")
+PROJECT_ROOT="$ci_key_repo/pr" GUARD_BASE="$ci_key_guard_base" \
+  bash "$guard" > "$tmp/ci-key.log" 2>&1
+rc=$?
+check_failure \
+  'ci-linux guard step rejects a key added in an earlier push' "$rc"
+assert_contains 'ci-linux added key failure reports unsigned commit' \
+  "$(cat "$tmp/ci-key.log")" 'unsigned or untrusted'
+assert_contains 'ci-linux added key failure names SECURITY.md' \
+  "$(cat "$tmp/ci-key.log")" 'SECURITY.md'
 
 required_checks=$(jq -c '
   .rules[] | select(.type == "required_status_checks")
