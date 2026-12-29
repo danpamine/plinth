@@ -494,6 +494,53 @@ STEP
   assert_not_contains "$output" '.devsecops/install-tools.sh'
 }
 
+test_symlink_only_runs_astgrep() {
+  local fix=$tmp/symlink-only output status base_sha
+  mkdir -p "$fix/.devsecops/lib" "$fix/.devsecops/steps" "$fix/docs" || exit 1
+  cp "$runner" "$logging" "$engine" "$fix/.devsecops/" || exit 1
+  cp "$root/.devsecops/lib/staged.sh" "$fix/.devsecops/lib/" || exit 1
+  for step in "$root"/.devsecops/steps/*.sh; do
+    printf '#!/usr/bin/env bash\nexit 0\n' \
+      > "$fix/.devsecops/steps/${step##*/}" || exit 1
+  done
+  cp "$root/.devsecops/steps/astgrep.sh" \
+    "$fix/.devsecops/steps/astgrep.sh" || exit 1
+  chmod +x "$fix/.devsecops/steps/"*.sh || exit 1
+  printf 'note\n' > "$fix/docs/target.txt"
+  git -C "$fix" init -q -b main || exit 1
+  git -C "$fix" config user.email test@example.invalid
+  git -C "$fix" config user.name Test
+  git -C "$fix" add . || exit 1
+  git -C "$fix" commit -q -m 'initial commit' || exit 1
+  base_sha=$(git -C "$fix" rev-parse HEAD) || exit 1
+
+  ln -s target.txt "$fix/docs/link" || exit 1
+  git -C "$fix" add docs/link || exit 1
+  output=$(
+    env -u PIPELINE_BASE -u PIPELINE_CHANGED_FILE \
+      RUNNER_COLOR=never "$fix/.devsecops/runner.sh" pre-commit 2>&1
+  )
+  status=$?
+  assert_status 1 "$status"
+  assert_not_contains "$output" 'ast-grep: no input changed'
+  assert_contains "$output" '[FAIL] ast-grep'
+  assert_contains "$output" 'docs/link'
+  assert_contains "$output" 'symbolic links are not allowed'
+
+  git -C "$fix" commit -q -m 'add symlink' || exit 1
+  output=$(
+    env -u PIPELINE_CHANGED_FILE \
+      PIPELINE_BASE="$base_sha" \
+      RUNNER_COLOR=never "$fix/.devsecops/runner.sh" ci 2>&1
+  )
+  status=$?
+  assert_status 1 "$status"
+  assert_not_contains "$output" 'ast-grep: no input changed'
+  assert_contains "$output" '[FAIL] ast-grep'
+  assert_contains "$output" 'docs/link'
+  assert_contains "$output" 'symbolic links are not allowed'
+}
+
 run_test() {
   local name=$1 fn=$2
   total=$((total + 1))
@@ -514,6 +561,8 @@ run_test "unknown modes are rejected with usage" test_modes
 run_test "invalid graphs are rejected" test_graph_errors
 run_test "pinned tools win over copies on PATH" test_pinned_tool_wins
 run_test "missing tools directory hints install-tools.sh" test_missing_tools_dir
+run_test "symlink-only change runs ast-grep in pre-commit and ci" \
+  test_symlink_only_runs_astgrep
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
