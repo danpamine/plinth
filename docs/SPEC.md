@@ -392,7 +392,8 @@ plinth generates: those have no architecture imposed by plinth.
   - `cmd/plinth`: the only `main`; it calls the adapter and holds no logic.
 - **Allowed dependencies:** `cmd` and `adapters` point to `app`, and `app`
   points to `domain`. The table lives in `config/architecture/dependencies.toml`
-  (protected) and is enforced by a test.
+  (protected). The pipeline step `go-architecture` enforces it outside the test
+  binary of the tree under test; a Go test keeps the same check for developers.
 - **Domain model:** `Pack`, `FileClass`, `Manifest`, `Lock`, `Plan` (a list of
   file operations). Invariants: building a `Plan` has no side effects; writes
   happen only through the file-system port; output is rendered into a
