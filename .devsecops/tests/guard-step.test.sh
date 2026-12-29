@@ -396,6 +396,51 @@ make_wholesale_merge "$wholesale" "$wholesale_branch"
 run_guard "$wholesale" "$wholesale_base" "$tmp/wholesale.log"
 check 'a resolution taking one parent version passes the guard' "$?" '0'
 
+make_orphan_merge() {
+  local dir=$1 branch=$2 kind=$3 path=$4
+  git -C "$dir" checkout -q --orphan orphan || exit 1
+  git -C "$dir" rm -rqf . || exit 1
+  mkdir -p "$(dirname "$dir/$path")" || exit 1
+  printf 'orphan\n' > "$dir/$path" || exit 1
+  git -C "$dir" add "$path" || exit 1
+  case $kind in
+    unsigned)
+      GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
+        commit -q -m 'chore(config): orphan protected file' || exit 1 ;;
+    signed)
+      GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c gpg.format=ssh \
+        -c user.signingkey="$key_a.pub" commit -q -S \
+        -m 'chore(config): signed orphan protected file' || exit 1 ;;
+  esac
+  git -C "$dir" checkout -q "$branch" || exit 1
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
+    merge --no-ff -q --allow-unrelated-histories \
+    -m 'merge(orphan): unrelated history' orphan || exit 1
+}
+
+orphan_unsigned=$tmp/orphan-unsigned
+orphan_unsigned_base=$(make_repo "$orphan_unsigned")
+orphan_unsigned_branch=$(git -C "$orphan_unsigned" symbolic-ref --short HEAD) \
+  || exit 1
+make_orphan_merge "$orphan_unsigned" "$orphan_unsigned_branch" \
+  unsigned config/evil.toml
+run_guard "$orphan_unsigned" "$orphan_unsigned_base" "$tmp/orphan-unsigned.log"
+rc=$?
+check_failure 'an unsigned orphan commit with a protected file fails' "$rc"
+assert_contains 'the orphan failure names the protected path' \
+  "$(cat "$tmp/orphan-unsigned.log")" 'config/evil.toml'
+assert_contains 'the orphan failure names the unsigned commit' \
+  "$(cat "$tmp/orphan-unsigned.log")" 'unsigned or untrusted'
+
+orphan_signed=$tmp/orphan-signed
+orphan_signed_base=$(make_repo "$orphan_signed")
+orphan_signed_branch=$(git -C "$orphan_signed" symbolic-ref --short HEAD) \
+  || exit 1
+make_orphan_merge "$orphan_signed" "$orphan_signed_branch" \
+  signed config/good.toml
+run_guard "$orphan_signed" "$orphan_signed_base" "$tmp/orphan-signed.log"
+check 'a signed root commit with a protected file passes the guard' "$?" '0'
+
 setup_runner() {
   local dir=$1 file
   mkdir -p "$dir/.devsecops/steps" || exit 1
