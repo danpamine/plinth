@@ -457,106 +457,187 @@ EOF
   printf '%s\n' "$body" > "$dir/internal/domain/sample_test.go"
 }
 
+make_root_test_module() {
+  local dir=$1 body=$2
+  mkdir -p "$dir/internal/domain" || exit 1
+  cat > "$dir/go.mod" <<'EOF'
+module fixture
+
+go 1.27.5
+EOF
+  printf '%s\n' "$body" > "$dir/sample_test.go"
+}
+
 run_astgrep_step() {
   local fixture=$1 log=$2
   PROJECT_ROOT="$fixture" bash "$root/.devsecops/steps/astgrep.sh" >"$log" 2>&1
 }
 
-testmain_exit=$tmp/testmain-exit
-write_config "$testmain_exit"
-write_named_rule_and_test "$testmain_exit" test-main-must-run
-make_test_module "$testmain_exit" 'package domain
-
-import (
-	"os"
-	"testing"
-)
-
-func TestMain(m *testing.M) {
-	os.Exit(0)
-}'
-run_astgrep_step "$testmain_exit" "$tmp/testmain-exit.log"
-rc=$?
-check_failure 'TestMain calling os.Exit(0) fails the step' "$rc"
-assert_contains 'TestMain failure names the rule' \
-  "$(cat "$tmp/testmain-exit.log")" 'test-main-must-run'
-assert_contains 'TestMain failure names the file' \
-  "$(cat "$tmp/testmain-exit.log")" 'sample_test.go'
-
-testmain_no_run=$tmp/testmain-no-run
-write_config "$testmain_no_run"
-write_named_rule_and_test "$testmain_no_run" test-main-must-run
-make_test_module "$testmain_no_run" 'package domain
+testmain_root=$tmp/testmain-root
+write_config "$testmain_root"
+write_named_rule_and_test "$testmain_root" no-test-main-in-tests
+make_root_test_module "$testmain_root" 'package fixture
 
 import "testing"
 
-func TestMain(m *testing.M) {}'
-run_astgrep_step "$testmain_no_run" "$tmp/testmain-no-run.log"
+func TestMain(m *testing.M) {
+	if false {
+		m.Run()
+	}
+}'
+run_astgrep_step "$testmain_root" "$tmp/testmain-root.log"
 rc=$?
-check_failure 'TestMain without m.Run() fails the step' "$rc"
-assert_contains 'TestMain without m.Run() names the rule' \
-  "$(cat "$tmp/testmain-no-run.log")" 'test-main-must-run'
-assert_contains 'TestMain without m.Run() names the file' \
-  "$(cat "$tmp/testmain-no-run.log")" 'sample_test.go'
+check_failure 'root TestMain fails the step' "$rc"
+assert_contains 'root TestMain failure names the rule' \
+  "$(cat "$tmp/testmain-root.log")" 'no-test-main-in-tests'
+assert_contains 'root TestMain failure names the file' \
+  "$(cat "$tmp/testmain-root.log")" 'sample_test.go'
 
-testmain_run=$tmp/testmain-run
-write_config "$testmain_run"
-write_named_rule_and_test "$testmain_run" test-main-must-run
-make_test_module "$testmain_run" 'package domain
+testmain_nested=$tmp/testmain-nested
+write_config "$testmain_nested"
+write_named_rule_and_test "$testmain_nested" no-test-main-in-tests
+make_test_module "$testmain_nested" 'package domain
+
+import "testing"
+
+func TestMain(t *testing.T) {
+	t.Fatal("nope")
+}'
+run_astgrep_step "$testmain_nested" "$tmp/testmain-nested.log"
+rc=$?
+check_failure 'nested TestMain fails the step' "$rc"
+assert_contains 'nested TestMain failure names the rule' \
+  "$(cat "$tmp/testmain-nested.log")" 'no-test-main-in-tests'
+assert_contains 'nested TestMain failure names the file' \
+  "$(cat "$tmp/testmain-nested.log")" 'sample_test.go'
+
+testmain_prefix=$tmp/testmain-prefix
+write_config "$testmain_prefix"
+write_named_rule_and_test "$testmain_prefix" no-test-main-in-tests
+make_test_module "$testmain_prefix" 'package domain
+
+import "testing"
+
+func TestMainReturns(t *testing.T) {
+	t.Fatal("ok")
+}'
+run_astgrep_step "$testmain_prefix" "$tmp/testmain-prefix.log"
+check 'TestMainReturns passes' "$?" '0'
+
+init_root=$tmp/init-root
+write_config "$init_root"
+write_named_rule_and_test "$init_root" no-init-func
+make_root_test_module "$init_root" 'package fixture
+
+func init() {}'
+run_astgrep_step "$init_root" "$tmp/init-root.log"
+rc=$?
+check_failure 'root test init fails the step' "$rc"
+assert_contains 'root test init failure names the rule' \
+  "$(cat "$tmp/init-root.log")" 'no-init-func'
+assert_contains 'root test init failure names the file' \
+  "$(cat "$tmp/init-root.log")" 'sample_test.go'
+
+init_nested=$tmp/init-nested
+write_config "$init_nested"
+write_named_rule_and_test "$init_nested" no-init-func
+make_test_module "$init_nested" 'package domain
+
+func init() {}'
+run_astgrep_step "$init_nested" "$tmp/init-nested.log"
+rc=$?
+check_failure 'nested test init fails the step' "$rc"
+assert_contains 'nested test init failure names the rule' \
+  "$(cat "$tmp/init-nested.log")" 'no-init-func'
+assert_contains 'nested test init failure names the file' \
+  "$(cat "$tmp/init-nested.log")" 'sample_test.go'
+
+init_method=$tmp/init-method
+write_config "$init_method"
+write_named_rule_and_test "$init_method" no-init-func
+make_test_module "$init_method" 'package domain
+
+type store struct{}
+
+func (s *store) init() {}'
+run_astgrep_step "$init_method" "$tmp/init-method.log"
+check 'method named init in test file passes' "$?" '0'
+
+osexit_direct=$tmp/osexit-direct
+write_config "$osexit_direct"
+write_named_rule_and_test "$osexit_direct" no-os-exit-in-tests
+make_test_module "$osexit_direct" 'package domain
 
 import (
 	"os"
 	"testing"
 )
 
-func TestMain(m *testing.M) {
-	code := m.Run()
-	os.Exit(code)
+func TestExit(t *testing.T) {
+	os.Exit(0)
 }'
-run_astgrep_step "$testmain_run" "$tmp/testmain-run.log"
-check 'TestMain storing m.Run() and exiting with variable passes' "$?" '0'
-
-marker_escape=$tmp/marker-escape
-write_config "$marker_escape"
-write_named_rule_and_test "$marker_escape" no-test-event-marker-in-tests
-make_test_module "$marker_escape" 'package domain
-
-const forged = "\x16=== RUN   TestFake"'
-run_astgrep_step "$marker_escape" "$tmp/marker-escape.log"
+run_astgrep_step "$osexit_direct" "$tmp/osexit-direct.log"
 rc=$?
-check_failure 'escaped test event marker fails the step' "$rc"
-assert_contains 'escaped marker failure names the rule' \
-  "$(cat "$tmp/marker-escape.log")" 'no-test-event-marker-in-tests'
-assert_contains 'escaped marker failure names the file' \
-  "$(cat "$tmp/marker-escape.log")" 'sample_test.go'
+check_failure 'os.Exit in test file fails the step' "$rc"
+assert_contains 'os.Exit failure names the rule' \
+  "$(cat "$tmp/osexit-direct.log")" 'no-os-exit-in-tests'
+assert_contains 'os.Exit failure names the file' \
+  "$(cat "$tmp/osexit-direct.log")" 'sample_test.go'
 
-marker_raw=$tmp/marker-raw
-write_config "$marker_raw"
-write_named_rule_and_test "$marker_raw" no-test-event-marker-in-tests
-mkdir -p "$marker_raw/internal/domain" || exit 1
-cat > "$marker_raw/go.mod" <<'EOF'
-module fixture
+osexit_alias=$tmp/osexit-alias
+write_config "$osexit_alias"
+write_named_rule_and_test "$osexit_alias" no-os-exit-in-tests
+make_test_module "$osexit_alias" 'package domain
 
-go 1.27.5
-EOF
-printf 'package domain\n\nconst forged = "\026=== RUN   TestFake"\n' \
-  > "$marker_raw/internal/domain/sample_test.go"
-run_astgrep_step "$marker_raw" "$tmp/marker-raw.log"
+import (
+	o "os"
+	"testing"
+)
+
+func TestExit(t *testing.T) {
+	o.Exit(0)
+}'
+run_astgrep_step "$osexit_alias" "$tmp/osexit-alias.log"
 rc=$?
-check_failure 'raw U+0016 byte in test fails the step' "$rc"
-assert_contains 'raw marker failure names the rule' \
-  "$(cat "$tmp/marker-raw.log")" 'no-test-event-marker-in-tests'
-assert_contains 'raw marker failure names the file' \
-  "$(cat "$tmp/marker-raw.log")" 'sample_test.go'
+check_failure 'aliased os.Exit in test file fails the step' "$rc"
+assert_contains 'aliased os.Exit failure names the rule' \
+  "$(cat "$tmp/osexit-alias.log")" 'no-os-exit-in-tests'
+assert_contains 'aliased os.Exit failure names the file' \
+  "$(cat "$tmp/osexit-alias.log")" 'sample_test.go'
 
-marker_clean=$tmp/marker-clean
-write_config "$marker_clean"
-write_named_rule_and_test "$marker_clean" no-test-event-marker-in-tests
-make_test_module "$marker_clean" 'package domain
+osexit_dot=$tmp/osexit-dot
+write_config "$osexit_dot"
+write_named_rule_and_test "$osexit_dot" no-os-exit-in-tests
+make_root_test_module "$osexit_dot" 'package fixture
 
-const ok = "\\x16=== RUN   TestFake"'
-run_astgrep_step "$marker_clean" "$tmp/marker-clean.log"
-check 'escaped backslash before x16 passes' "$?" '0'
+import (
+	. "os"
+	"testing"
+)
+
+func TestExit(t *testing.T) {
+	Exit(0)
+}'
+run_astgrep_step "$osexit_dot" "$tmp/osexit-dot.log"
+rc=$?
+check_failure 'dot-imported os.Exit in root test file fails the step' "$rc"
+assert_contains 'dot-imported os.Exit failure names the rule' \
+  "$(cat "$tmp/osexit-dot.log")" 'no-os-exit-in-tests'
+assert_contains 'dot-imported os.Exit failure names the file' \
+  "$(cat "$tmp/osexit-dot.log")" 'sample_test.go'
+
+osexit_clean=$tmp/osexit-clean
+write_config "$osexit_clean"
+write_named_rule_and_test "$osexit_clean" no-os-exit-in-tests
+make_test_module "$osexit_clean" 'package domain
+
+import "testing"
+
+func TestOther(t *testing.T) {
+	other.Exit(0)
+}'
+run_astgrep_step "$osexit_clean" "$tmp/osexit-clean.log"
+check 'other.Exit in test file passes' "$?" '0'
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
