@@ -23,15 +23,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Run the guard from the base commit
+      - name: Run the guard from the default branch
         run: |
           set -euo pipefail
           event=${EVENT_NAME:-}
           if [[ $event == pull_request_target ]]; then
-            base=${PR_BASE_SHA:-}
+            default_branch=${DEFAULT_BRANCH:-}
             pr_number=${PR_NUMBER:-}
             pr_head=${PR_HEAD_SHA:-}
-            if [[ -z $base || -z $pr_number || -z $pr_head ]]; then
+            if [[ -z $default_branch || -z $pr_number || -z $pr_head ]]; then
               printf 'guard: missing pull request metadata\n' >&2
               exit 1
             fi
@@ -39,6 +39,17 @@ jobs:
               printf 'guard: invalid pull request number\n' >&2
               exit 1
             fi
+            if ! git check-ref-format --branch "$default_branch" \
+              >/dev/null 2>&1; then
+              printf 'guard: invalid default branch\n' >&2
+              exit 1
+            fi
+            base=$(git rev-parse --verify \
+              "refs/remotes/origin/$default_branch^{commit}" 2>/dev/null) || {
+              printf 'guard: missing default branch commit: %s\n' \
+                "$default_branch" >&2
+              exit 1
+            }
           elif [[ $event == push ]]; then
             base=${BEFORE_SHA:-}
             if [[ -z $base ]]; then
@@ -75,7 +86,7 @@ jobs:
           fi
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BEFORE_SHA: ${{ github.event.before }}

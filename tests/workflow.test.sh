@@ -102,9 +102,31 @@ assert_contains 'setup-go enables caching' "$text" 'cache: true'
 assert_contains 'workflow grants only read permission' "$text" \
   'contents: read'
 assert_contains 'workflow runs on pushes to main' "$text" 'push:'
+default_branch_ref_expr="format('refs/remotes/origin/{0}', github.event.repository.default_branch)"
+ci_guard_base_expr="\${{ github.event_name == 'pull_request' && $default_branch_ref_expr || github.event.before }}"
+ci_pipeline_base_expr="\${{ github.event_name == 'pull_request' && $default_branch_ref_expr || '' }}"
 assert_contains \
-  'workflow passes the PR base SHA or push before SHA to the guard' "$text" \
-  'GUARD_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}'
+  'ci-linux resolves GUARD_BASE from the default branch on pull requests' \
+  "$text" "GUARD_BASE: $ci_guard_base_expr"
+assert_contains \
+  'ci-linux resolves PIPELINE_BASE from the default branch on pull requests' \
+  "$text" "PIPELINE_BASE: $ci_pipeline_base_expr"
+assert_not_contains \
+  'ci-linux never takes GUARD_BASE from the pull request base SHA' \
+  "$(awk '
+    /^  ci-linux:$/ { in_job = 1; print; next }
+    in_job && /^  [A-Za-z0-9_-]+:/ { exit }
+    in_job { print }
+  ' "$workflow" | grep 'GUARD_BASE:')" \
+  'github.event.pull_request.base.sha'
+assert_not_contains \
+  'ci-linux never takes PIPELINE_BASE from the pull request base SHA' \
+  "$(awk '
+    /^  ci-linux:$/ { in_job = 1; print; next }
+    in_job && /^  [A-Za-z0-9_-]+:/ { exit }
+    in_job { print }
+  ' "$workflow" | grep 'PIPELINE_BASE:')" \
+  'github.event.pull_request.base.sha'
 assert_not_contains \
   'workflow never passes only github.event.before to the guard' "$text" \
   'GUARD_BASE: ${{ github.event.before }}'
@@ -261,8 +283,12 @@ assert_not_contains 'guard job runs on pull requests and pushes' "$guard_job" \
   'if:'
 assert_contains 'guard job reads the event name' \
   "$guard_job" 'EVENT_NAME: ${{ github.event_name }}'
-assert_contains 'guard job reads the pull request base SHA from the event' \
-  "$guard_job" 'PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}'
+assert_contains 'guard job reads the default branch from the repository event' \
+  "$guard_job" 'DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}'
+assert_not_contains 'guard job never takes the guard base from the PR base SHA' \
+  "$guard_job" 'github.event.pull_request.base.sha'
+assert_contains 'guard job resolves the default branch remote commit' \
+  "$guard_run_script" 'refs/remotes/origin/$default_branch^{commit}'
 assert_contains 'guard job reads the pull request head SHA from the event' \
   "$guard_job" 'PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}'
 assert_contains 'guard job reads the pull request number from the event' \
@@ -327,7 +353,8 @@ push_pr_ref() {
 }
 
 run_guard_job() {
-  local dir=$1 event=$2 pr_base=$3 pr_head=$4 pr_number=$5 before=$6 log=$7
+  local dir=$1 event=$2 default_branch=$3 pr_head=$4 pr_number=$5 before=$6 \
+    log=$7
   if [[ -z $guard_run_script ]]; then
     printf 'guard job run script is missing\n' > "$log"
     return 0
@@ -337,7 +364,7 @@ run_guard_job() {
     GIT_CONFIG_GLOBAL=/dev/null \
       RUNNER_TEMP="$run_tmp" \
       EVENT_NAME="$event" \
-      PR_BASE_SHA="$pr_base" \
+      DEFAULT_BRANCH="$default_branch" \
       PR_HEAD_SHA="$pr_head" \
       PR_NUMBER="$pr_number" \
       BEFORE_SHA="$before" \
@@ -357,7 +384,7 @@ GIT_CONFIG_GLOBAL=/dev/null git -C "$wf_tampered/pr" -c commit.gpgsign=false \
   commit -q -m 'ci(pipeline): disable guard workflow and edit security' || exit 1
 wf_tampered_head=$(push_pr_ref "$wf_tampered" 1)
 run_guard_job "$wf_tampered/work" pull_request_target \
-  "$wf_tampered_base" "$wf_tampered_head" 1 '' "$tmp/wf-tampered.log"
+  main "$wf_tampered_head" 1 '' "$tmp/wf-tampered.log"
 rc=$?
 check_failure 'guard workflow fails when PR rewrites guard.yml to exit 0' "$rc"
 assert_contains 'rewritten workflow failure reports unsigned commit' \
@@ -382,7 +409,7 @@ GIT_CONFIG_GLOBAL=/dev/null git -C "$tampered/pr" -c commit.gpgsign=false \
   commit -q -m 'docs(agents): disable guard and edit rules' || exit 1
 tampered_head=$(push_pr_ref "$tampered" 1)
 run_guard_job "$tampered/work" pull_request_target \
-  "$tampered_base" "$tampered_head" 1 '' "$tmp/tampered.log"
+  main "$tampered_head" 1 '' "$tmp/tampered.log"
 rc=$?
 check_failure 'guard workflow fails when guard.sh is replaced with exit 0' "$rc"
 assert_contains 'tampered guard failure reports unsigned commit' \
@@ -413,7 +440,7 @@ exit 0
 EOF
 selftest_head=$(push_pr_ref "$selftest_tamper" 1)
 run_guard_job "$selftest_tamper/work" pull_request_target \
-  "$selftest_base" "$selftest_head" 1 '' "$tmp/selftest.log"
+  main "$selftest_head" 1 '' "$tmp/selftest.log"
 rc=$?
 check_failure 'guard workflow fails when a test rewrites guard.sh' "$rc"
 assert_contains 'self-test tamper failure reports unsigned commit' \
@@ -435,7 +462,7 @@ GIT_CONFIG_GLOBAL=/dev/null git -C "$signed_repo/pr" -c gpg.format=ssh \
   -m 'docs(agents): signed change' || exit 1
 signed_head=$(push_pr_ref "$signed_repo" 1)
 run_guard_job "$signed_repo/work" pull_request_target \
-  "$signed_base" "$signed_head" 1 '' "$tmp/signed.log"
+  main "$signed_head" 1 '' "$tmp/signed.log"
 rc=$?
 check 'guard workflow accepts a signed protected change' \
   "$([[ -n $guard_run_script && $rc -eq 0 ]] && printf yes || printf no)" yes
@@ -466,21 +493,54 @@ GIT_CONFIG_GLOBAL=/dev/null git -C "$sync_repo/pr" -c commit.gpgsign=false \
   commit -q -m 'docs(repo): clean later commit' || exit 1
 sync_head=$(push_pr_ref "$sync_repo" 1)
 run_guard_job "$sync_repo/work" pull_request_target \
-  "$sync_base" "$sync_head" 1 "$earlier_head" "$tmp/sync.log"
+  main "$sync_head" 1 "$earlier_head" "$tmp/sync.log"
 rc=$?
-check_failure 'guard workflow checks PR base instead of previous head' "$rc"
+check_failure 'guard workflow checks default branch instead of previous head' "$rc"
 assert_contains 'synchronize failure reports unsigned commit' \
   "$(cat "$tmp/sync.log")" 'unsigned or untrusted'
 
+evil_base=$tmp/evil-base
+make_guard_repo "$evil_base" >/dev/null
+git -C "$evil_base/work" checkout -q -b evil-base || exit 1
+mkdir -p "$evil_base/work/internal/domain" || exit 1
+printf 'unsigned evil base change\n' > "$evil_base/work/SECURITY.md" || exit 1
+printf '#!/usr/bin/env bash\nexit 0\n' \
+  > "$evil_base/work/.devsecops/steps/guard.sh" || exit 1
+printf 'package domain\n' > "$evil_base/work/internal/domain/bad.go" || exit 1
+git -C "$evil_base/work" add SECURITY.md .devsecops/steps/guard.sh \
+  internal/domain/bad.go || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$evil_base/work" -c commit.gpgsign=false \
+  commit -q -m 'docs(repo): unsigned evil base commit' || exit 1
+git -C "$evil_base/work" push -q origin evil-base || exit 1
+git clone -q -b evil-base "$evil_base/origin.git" "$evil_base/pr" || exit 1
+git -C "$evil_base/pr" config user.email test@example.com || exit 1
+git -C "$evil_base/pr" config user.name Test || exit 1
+git -C "$evil_base/pr" checkout -q -b pr-on-evil || exit 1
+printf 'harmless pr change\n' > "$evil_base/pr/README.md" || exit 1
+git -C "$evil_base/pr" add README.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$evil_base/pr" -c commit.gpgsign=false \
+  commit -q -m 'docs(repo): harmless change on evil base' || exit 1
+evil_head=$(push_pr_ref "$evil_base" 1)
+run_guard_job "$evil_base/work" pull_request_target \
+  main "$evil_head" 1 '' "$tmp/evil-base.log"
+rc=$?
+check_failure \
+  'guard workflow fails when PR base branch holds an unsigned protected commit' \
+  "$rc"
+assert_contains 'evil base failure reports unsigned commit' \
+  "$(cat "$tmp/evil-base.log")" 'unsigned or untrusted'
+assert_contains 'evil base failure names SECURITY.md' \
+  "$(cat "$tmp/evil-base.log")" 'SECURITY.md'
+
 run_guard_job "$signed_repo/work" pull_request_target \
-  "$signed_base" '' 1 '' "$tmp/missing-pr-meta.log"
+  main '' 1 '' "$tmp/missing-pr-meta.log"
 rc=$?
 check_failure 'guard workflow fails when PR metadata is missing' "$rc"
 assert_contains 'missing PR metadata explains the error' \
   "$(cat "$tmp/missing-pr-meta.log")" 'missing pull request metadata'
 
 run_guard_job "$signed_repo/work" pull_request_target \
-  "$signed_base" "$signed_head" '--bad' '' "$tmp/bad-pr-num.log"
+  main "$signed_head" '--bad' '' "$tmp/bad-pr-num.log"
 rc=$?
 check_failure 'guard workflow rejects an invalid PR number' "$rc"
 assert_contains 'invalid PR number explains the error' \
@@ -493,14 +553,27 @@ assert_contains 'missing base failure explains the error' \
   "$(cat "$tmp/missing-base.log")" 'missing base commit'
 
 run_guard_job "$signed_repo/work" pull_request_target \
-  'not-a-sha' "$signed_head" 1 '' "$tmp/bad-base.log"
+  '../bad' "$signed_head" 1 '' "$tmp/bad-default-branch.log"
+rc=$?
+check_failure 'guard workflow rejects an invalid default branch' "$rc"
+assert_contains 'invalid default branch explains the error' \
+  "$(cat "$tmp/bad-default-branch.log")" 'invalid default branch'
+
+run_guard_job "$signed_repo/work" pull_request_target \
+  'no-such-branch' "$signed_head" 1 '' "$tmp/missing-default-branch.log"
+rc=$?
+check_failure 'guard workflow fails when default branch ref is missing' "$rc"
+assert_contains 'missing default branch explains the error' \
+  "$(cat "$tmp/missing-default-branch.log")" 'missing default branch commit'
+
+run_guard_job "$signed_repo/work" push '' '' '' 'not-a-sha' "$tmp/bad-base.log"
 rc=$?
 check_failure 'guard workflow rejects an invalid base commit' "$rc"
 assert_contains 'invalid base commit explains the error' \
   "$(cat "$tmp/bad-base.log")" 'invalid base commit'
 
 run_guard_job "$signed_repo/work" pull_request_target \
-  "$signed_base" '0000000000000000000000000000000000000000' 1 '' \
+  main '0000000000000000000000000000000000000000' 1 '' \
   "$tmp/missing-head.log"
 rc=$?
 check_failure 'guard workflow fails when PR head commit is missing' "$rc"
@@ -515,10 +588,19 @@ ci_linux_job=$(awk '
 ' "$workflow")
 ci_guard_base=$(printf '%s\n' "$ci_linux_job" |
   sed -n 's/^[[:space:]]*GUARD_BASE:[[:space:]]*//p')
+ci_pipeline_base=$(printf '%s\n' "$ci_linux_job" |
+  sed -n 's/^[[:space:]]*PIPELINE_BASE:[[:space:]]*//p')
 
 ci_guard_base_for() {
-  local expr=$1 event=$2 pr_base=$3 before=$4
+  local expr=$1 event=$2 default_branch=$3 pr_base=$4 before=$5
   case $expr in
+    "\${{ github.event_name == 'pull_request' && format('refs/remotes/origin/{0}', github.event.repository.default_branch) || github.event.before }}")
+      if [[ $event == pull_request ]]; then
+        printf 'refs/remotes/origin/%s\n' "$default_branch"
+      else
+        printf '%s\n' "$before"
+      fi
+      ;;
     '${{ github.event.pull_request.base.sha || github.event.before }}')
       if [[ $event == pull_request && -n $pr_base ]]; then
         printf '%s\n' "$pr_base"
@@ -536,17 +618,44 @@ ci_guard_base_for() {
   esac
 }
 
+ci_pipeline_base_for() {
+  local expr=$1 event=$2 default_branch=$3 pr_base=$4
+  case $expr in
+    "\${{ github.event_name == 'pull_request' && format('refs/remotes/origin/{0}', github.event.repository.default_branch) || '' }}")
+      if [[ $event == pull_request ]]; then
+        printf 'refs/remotes/origin/%s\n' "$default_branch"
+      fi
+      ;;
+    '${{ github.event.pull_request.base.sha }}')
+      if [[ $event == pull_request ]]; then
+        printf '%s\n' "$pr_base"
+      fi
+      ;;
+    *)
+      printf 'unexpected-expr:%s\n' "$expr"
+      return 1
+      ;;
+  esac
+}
+
 pr_base_sample='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 pr_before_sample='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
-check 'ci-linux resolves GUARD_BASE to the PR base SHA on pull requests' \
-  "$(ci_guard_base_for "$ci_guard_base" pull_request \
+check 'ci-linux resolves GUARD_BASE to the default branch on pull requests' \
+  "$(ci_guard_base_for "$ci_guard_base" pull_request main \
     "$pr_base_sample" "$pr_before_sample")" \
-  "$pr_base_sample"
+  'refs/remotes/origin/main'
 check 'ci-linux resolves GUARD_BASE to github.event.before on pushes' \
-  "$(ci_guard_base_for "$ci_guard_base" push '' "$pr_before_sample")" \
+  "$(ci_guard_base_for "$ci_guard_base" push main '' "$pr_before_sample")" \
   "$pr_before_sample"
+check 'ci-linux resolves PIPELINE_BASE to the default branch on pull requests' \
+  "$(ci_pipeline_base_for "$ci_pipeline_base" pull_request main \
+    "$pr_base_sample")" \
+  'refs/remotes/origin/main'
+check 'ci-linux leaves PIPELINE_BASE empty on pushes' \
+  "$(ci_pipeline_base_for "$ci_pipeline_base" push main '')" \
+  ''
 
-ci_sync_base=$(ci_guard_base_for "$ci_guard_base" pull_request \
+ci_sync_base=$(ci_guard_base_for "$ci_guard_base" pull_request main \
   "$sync_base" "$earlier_head")
 PROJECT_ROOT="$sync_repo/pr" GUARD_BASE="$ci_sync_base" \
   bash "$guard" > "$tmp/ci-sync.log" 2>&1
@@ -556,6 +665,28 @@ assert_contains 'ci-linux earlier push failure reports unsigned commit' \
   "$(cat "$tmp/ci-sync.log")" 'unsigned or untrusted'
 assert_contains 'ci-linux earlier push failure names AGENTS.md' \
   "$(cat "$tmp/ci-sync.log")" 'AGENTS.md'
+
+evil_base_sha=$(git -C "$evil_base/work" rev-parse HEAD)
+ci_evil_guard_base=$(ci_guard_base_for "$ci_guard_base" pull_request main \
+  "$evil_base_sha" '')
+PROJECT_ROOT="$evil_base/pr" GUARD_BASE="$ci_evil_guard_base" \
+  bash "$guard" > "$tmp/ci-evil-guard.log" 2>&1
+rc=$?
+check_failure \
+  'ci-linux guard step fails when PR base branch holds an unsigned commit' \
+  "$rc"
+assert_contains 'ci-linux evil base failure reports unsigned commit' \
+  "$(cat "$tmp/ci-evil-guard.log")" 'unsigned or untrusted'
+assert_contains 'ci-linux evil base failure names SECURITY.md' \
+  "$(cat "$tmp/ci-evil-guard.log")" 'SECURITY.md'
+
+ci_evil_pipeline_base=$(ci_pipeline_base_for "$ci_pipeline_base" pull_request \
+  main "$evil_base_sha")
+ci_evil_changed=$(git -C "$evil_base/pr" -c core.quotePath=false diff \
+  --name-only --no-renames "$ci_evil_pipeline_base" HEAD 2>&1)
+assert_contains \
+  'ci-linux PIPELINE_BASE includes files changed on the PR base branch' \
+  "$ci_evil_changed" 'internal/domain/bad.go'
 
 key_b=$tmp/added
 ssh-keygen -q -t ed25519 -N '' -C 'added@example.com' -f "$key_b" \
@@ -575,7 +706,7 @@ git -C "$ci_key_repo/pr" add SECURITY.md || exit 1
 GIT_CONFIG_GLOBAL=/dev/null git -C "$ci_key_repo/pr" -c gpg.format=ssh \
   -c user.signingkey="$key_b.pub" commit -q -S \
   -m 'docs(repo): edit security with added key' || exit 1
-ci_key_guard_base=$(ci_guard_base_for "$ci_guard_base" pull_request \
+ci_key_guard_base=$(ci_guard_base_for "$ci_guard_base" pull_request main \
   "$ci_key_base" "$ci_key_earlier")
 PROJECT_ROOT="$ci_key_repo/pr" GUARD_BASE="$ci_key_guard_base" \
   bash "$guard" > "$tmp/ci-key.log" 2>&1
