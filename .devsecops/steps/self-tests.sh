@@ -20,6 +20,12 @@ if [[ -z $root ]]; then
   exit 1
 fi
 
+engine_load_changed
+if [[ ${PIPELINE_CHANGED_FILE:-} == /dev/fd/3 ]]; then
+  exec 3<&-
+fi
+unset PIPELINE_CHANGED_FILE
+
 files=()
 for dir in "$root/hooks/tests" "$root/.devsecops/tests" "$root/tests"; do
   [[ -d $dir ]] || continue

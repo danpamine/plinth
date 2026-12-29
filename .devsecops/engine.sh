@@ -21,13 +21,14 @@
 # '@progress ' is shown at once as 'label: text'.
 #
 # A step may declare the paths it reads (pathspecs, 5th argument of
-# engine_add_step). PIPELINE_CHANGED_FILE names a file with NUL-separated
-# changed paths; when it is unset or unreadable the changed paths are unknown
-# and every step runs. When they are known and none matches an input of a step,
-# the step is skipped with the reason 'no input changed'. The script of the
-# step, the runner, the engine, the logging helper and lib/ always count as
-# inputs. A pathspec ends in / for a directory, or is a glob whose * also
-# matches /.
+# engine_add_step). PIPELINE_CHANGED_FILE names a file or /dev/fd/N with
+# NUL-separated changed paths; it is read once into memory before the first
+# step starts, and each step receives its own read-only pipe copy. When it is
+# unset or unreadable the changed paths are unknown and every step runs. When
+# they are known and none matches an input of a step, the step is skipped with
+# the reason 'no input changed'. The script of the step, the runner, the
+# engine, the logging helper and lib/ always count as inputs. A pathspec ends
+# in / for a directory, or is a glob whose * also matches /.
 set -u -o pipefail
 
 ENGINE_SKIP_CODE=10
@@ -43,6 +44,8 @@ ENGINE_STATE=()
 ENGINE_DETAIL=()
 ENGINE_TMP=''
 ENGINE_START=0
+ENGINE_CHANGED_KNOWN=0
+ENGINE_CHANGED_PATHS=()
 
 engine_die() {
   printf 'engine: %s\n' "$*" >&2
@@ -61,9 +64,28 @@ engine_pos() {
   return 1
 }
 
+# engine_load_changed [file]: reads NUL-separated changed paths once into
+# memory. Defaults to PIPELINE_CHANGED_FILE. Any missing, directory or
+# unreadable source leaves the changed paths unknown, so every step runs.
+engine_load_changed() {
+  local file=${1-${PIPELINE_CHANGED_FILE:-}} path='' fd
+  ENGINE_CHANGED_KNOWN=0
+  ENGINE_CHANGED_PATHS=()
+  [[ -n $file && -r $file && ! -d $file ]] || return 0
+  if ! { exec {fd}<"$file"; } 2>/dev/null; then
+    return 0
+  fi
+  while IFS= read -r -d '' path || [[ -n $path ]]; do
+    [[ -n $path ]] || continue
+    ENGINE_CHANGED_PATHS+=("$path")
+  done <&"$fd"
+  exec {fd}<&-
+  ENGINE_CHANGED_KNOWN=1
+}
+
 # engine_changed_known: succeeds when the changed paths are known.
 engine_changed_known() {
-  [[ -n ${PIPELINE_CHANGED_FILE:-} && -r $PIPELINE_CHANGED_FILE ]]
+  ((ENGINE_CHANGED_KNOWN))
 }
 
 # engine_path_matches <path> <pathspec>...: succeeds when a pathspec names
@@ -83,10 +105,10 @@ engine_path_matches() {
 # engine_inputs_changed <pathspec>...: succeeds when a changed path matches.
 engine_inputs_changed() {
   local path
-  while IFS= read -r -d '' path || [[ -n $path ]]; do
-    [[ -n $path ]] || continue
+  ((${#ENGINE_CHANGED_PATHS[@]})) || return 1
+  for path in "${ENGINE_CHANGED_PATHS[@]}"; do
     engine_path_matches "$path" "$@" && return 0
-  done <"$PIPELINE_CHANGED_FILE"
+  done
   return 1
 }
 
@@ -211,7 +233,15 @@ engine_start_step() {
     local started=$SECONDS rc state detail='' elapsed
     (
       cd "$PROJECT_ROOT" || exit 1
-      bash "$script"
+      if ((ENGINE_CHANGED_KNOWN)); then
+        {
+          PIPELINE_CHANGED_FILE=/dev/fd/3 bash "$script"
+        } 3< <(((${#ENGINE_CHANGED_PATHS[@]})) &&
+          printf '%s\0' "${ENGINE_CHANGED_PATHS[@]}" 2>/dev/null)
+      else
+        unset PIPELINE_CHANGED_FILE
+        bash "$script"
+      fi
     ) 2>&1 | tee "$out" |
       grep --line-buffered "^$ENGINE_PROGRESS_MARK" |
       engine_show_progress "$label"
@@ -327,9 +357,12 @@ engine_run() {
   local total=${#ENGINE_IDS[@]} i id verdict running=0 pending moved
   pending=$total
   [[ -n ${PROJECT_ROOT:-} ]] || engine_die "PROJECT_ROOT is not set"
+  if ((!ENGINE_CHANGED_KNOWN)); then
+    engine_load_changed
+  fi
   ENGINE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/plinth-pipeline.XXXXXX") ||
     engine_die "cannot create a temporary directory"
-  trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$ENGINE_TMP" "${RUNNER_CHANGED_TMP:-}"' EXIT
+  trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$ENGINE_TMP"' EXIT
   trap 'exit 130' INT TERM
   engine_set_jobs
   ENGINE_START=$SECONDS
