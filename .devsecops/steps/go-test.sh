@@ -4,8 +4,12 @@
 # declared TestXxx function that did not execute fails, and so does a module
 # with no tests or a skipped test: the step never passes -short, -skip or -run,
 # rejects skip calls in test files, and fails on any test that reports SKIP at
-# run time. Execution is proved via a -overlay nonce written by each declared
-# test body, not by test2json run events or printed text.
+# run time. A per-run -overlay nonce is written by each declared test body,
+# which stops forged test2json run events, printed text and silent filtering
+# by TestMain or init. It does not prove execution against package code: the
+# test binary runs as the same user, so a package-level initializer can read
+# the nonce and declared list and write the proof file. Dependency direction
+# (ER-010) is enforced outside the test binary by go-architecture.sh.
 set -u -o pipefail
 # shellcheck source=../lib/go.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/go.sh"
