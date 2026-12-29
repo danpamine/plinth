@@ -205,6 +205,40 @@ module dot-testing 'package main\n\nimport (\n\t"flag"\n\t. "testing"\n)\n\nfunc
 fails 'a missed test using a dot testing import' dot-testing \
   'test did not run: example.test/dot-testing: TestDot'
 
+module type-alias-same 'package main\n\nimport (\n\t"flag"\n\t"testing"\n)\n\ntype T = testing.T\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.skip", "^TestAliasType$")\n}\n\nfunc TestPass(t *testing.T) {}\nfunc TestAliasType(t *T) {}\n'
+fails 'a missed test using a same-file testing.T alias' type-alias-same \
+  'test did not run: example.test/type-alias-same: TestAliasType'
+assert_not_contains 'type-alias-same does not flag TestPass' "$output" \
+  'test did not run: example.test/type-alias-same: TestPass'
+
+module type-alias-other 'package main\n\nimport (\n\t"flag"\n\t"testing"\n)\n\ntype T = testing.T\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.skip", "^TestNoImport$")\n}\n\nfunc TestPass(t *testing.T) {}\n'
+write type-alias-other no_import_test.go 'package main\n\nfunc TestNoImport(t *T) {}\n'
+fails 'a missed test using a cross-file testing.T alias without importing testing' \
+  type-alias-other \
+  'test did not run: example.test/type-alias-other: TestNoImport'
+assert_not_contains 'type-alias-other does not flag TestPass' "$output" \
+  'test did not run: example.test/type-alias-other: TestPass'
+
+module type-alias-pass 'package main\n\nimport "testing"\n\ntype T = testing.T\n\nfunc TestPass(t *testing.T) {}\n'
+write type-alias-pass no_import_test.go 'package main // no imports\n\nfunc TestNoImport(t *T) {}\n'
+write type-alias-pass semi_test.go 'package main; func TestSemi(t *T) {}\n'
+run_step type-alias-pass
+check 'tests using a cross-file alias without importing testing pass when run' \
+  "$status" '0'
+
+module other-pkg-t 'package main\n\nimport "example.test/other-pkg-t/other"\n\nfunc TestPass(t *other.T) {}\nfunc TestHidden(t *other.T) {}\n'
+write other-pkg-t other/other.go 'package other\n\nimport "testing"\n\ntype T = testing.T\n'
+write other-pkg-t other/other_test.go 'package other\n\nimport "testing"\n\nfunc TestOther(t *testing.T) {}\n'
+write other-pkg-t skip_test.go 'package main\n\nimport (\n\t"flag"\n\t"testing"\n)\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.skip", "^TestHidden$")\n}\n'
+fails 'a missed test using *x.T without importing testing' other-pkg-t \
+  'test did not run: example.test/other-pkg-t: TestHidden'
+assert_not_contains 'other-pkg-t does not flag TestPass' "$output" \
+  'test did not run: example.test/other-pkg-t: TestPass'
+
+module alias-non-tests 'package main\n\nimport "testing"\n\ntype T = testing.T\ntype helper struct{}\n\nfunc (helper) TestMethod(t *T) {}\nfunc Testhelper(t *T) {}\nfunc TestPass(t *T) {}\n'
+run_step alias-non-tests
+check 'non-test declarations with *T are ignored' "$status" '0'
+
 module bare-test-name 'package main\n\nimport (\n\t"flag"\n\t"testing"\n)\n\nfunc init() {\n\ttesting.Init()\n\t_ = flag.Set("test.run", "^TestPass$")\n}\n\nfunc TestPass(t *testing.T) {}\nfunc Test(t *testing.T) {}\n'
 fails 'a missed test named Test' bare-test-name \
   'test did not run: example.test/bare-test-name: Test'
