@@ -81,10 +81,12 @@ gh api "repos/$repo/rulesets/$id" \
     [.required_status_checks[].context]]'
 ```
 
-Expected: `[true,["ci-linux","commit messages","guard"]]`
+Expected: `[false,["ci-linux","commit messages","guard"]]`
 
-The first value means that a branch must be up to date with `main` before
-it merges.
+The first value means that a branch does not have to be up to date with
+`main` before it merges. The owner turned that requirement off on purpose:
+when several developers work, each merge would block every other open pull
+request, and agents never rebase or merge.
 
 Each check can also be verified on its own:
 
@@ -155,6 +157,34 @@ file:
 gh api -X POST "repos/$repo/rulesets" \
   --input docs/runbooks/protect-main.ruleset.json
 ```
+
+## Actions event policy
+
+GitHub blocks `pull_request_target` on public repositories by default. The
+repository therefore has an Actions event policy that allows exactly `push`,
+`pull_request` and `pull_request_target`. Without it the guard workflow fails
+at startup and the required check `guard` never appears (seen on 2026-12-28).
+
+The owner sets it in Settings, Actions, Policies, under "Restrict events".
+These values were read on 2026-12-28.
+
+```bash
+gh api "repos/$repo/actions/policies" \
+  --jq '[.policies[] | select(.enforcement == "active")] | length'
+```
+
+Expected: `1`
+
+```bash
+policy=$(gh api "repos/$repo/actions/policies" --jq '.policies[0].id')
+gh api "repos/$repo/actions/policies/$policy" \
+  --jq '[.enforcement, .conditions.workflow_path.include,
+    (.rules[] | select(.type == "restrict_action_events")
+    | .parameters.allowed_events)]'
+```
+
+Expected:
+`["active",["~ALL"],["pull_request","pull_request_target","push"]]`
 
 ## Repository
 

@@ -598,7 +598,7 @@ check 'ruleset requires ci-linux, commit messages and guard' \
 
 settings_text=$(cat "$settings")
 assert_contains 'settings runbook lists all required checks' "$settings_text" \
-  'Expected: `[true,["ci-linux","commit messages","guard"]]`'
+  'Expected: `[false,["ci-linux","commit messages","guard"]]`'
 for ctx in 'ci-linux' 'commit messages' 'guard'; do
   assert_contains "settings runbook has a command checking $ctx" \
     "$settings_text" ".context == \"$ctx\" and .integration_id == 15368"
