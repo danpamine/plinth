@@ -1,0 +1,60 @@
+id: test-main-must-run
+valid:
+  - |
+    func TestMain(m *testing.M) {
+        os.Exit(m.Run())
+    }
+  - |
+    func TestMain(m *testing.M) {
+        code := m.Run()
+        cleanup()
+        os.Exit(code)
+    }
+  - |
+    func TestMain(m *testing.M) {
+        m.Run()
+    }
+  - |
+    func TestMain(x *testing.M) {
+        os.Exit(x.Run())
+    }
+  - |
+    func TestMain(t *testing.T) {
+        t.Fatal("not testing.M")
+    }
+invalid:
+  - |
+    func TestMain(m *testing.M) {}
+  - |
+    func TestMain(m *testing.M) {
+        os.Exit(0)
+    }
+  - |
+    func TestMain(m *testing.M) {
+        fmt.Println("=== RUN   TestFake")
+        os.Exit(0)
+    }
+  - |
+    func TestMain(m *testing.M) {
+        m.Run()
+        os.Exit(0)
+    }
+  - |
+    func TestMain(m *testing.M) {
+        if err := setup(); err != nil {
+            os.Exit(1)
+        }
+        os.Exit(m.Run())
+    }
+  - |
+    func TestMain(m *testing.M) {
+        os.Exit(-1)
+    }
+  - |
+    func TestMain(x *testing.M) {
+        os.Exit(0)
+    }
+  - |
+    func TestMain(m *testing.M) {
+        other.Run()
+    }

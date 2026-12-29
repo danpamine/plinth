@@ -1,0 +1,57 @@
+id: no-test-event-marker-in-tests
+valid:
+  - |
+    package sample
+    const s = "=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\\x16=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\\026=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\\u0016=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\\^V=== RUN   TestFake"
+  - |
+    package sample
+    const s = `\x16=== RUN   TestFake`
+  - |
+    package sample
+    const r = 'V'
+invalid:
+  - |
+    package sample
+    const s = "\x16=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\026=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\u0016=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\U00000016=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\^V=== RUN   TestFake"
+  - |
+    package sample
+    const s = "\\\x16=== RUN   TestFake"
+  - |
+    package sample
+    const r = '\x16'
+  - |
+    package sample
+    const r = '\026'
+  - |
+    package sample
+    const r = '\u0016'
+  - |
+    package sample
+    const r = '\U00000016'
+  - "package sample\nconst s = \"\x16=== RUN   TestFake\"\n"
+  - "package sample\nconst s = `\x16=== RUN   TestFake`\n"
+  - "package sample\nconst r = '\x16'\n"

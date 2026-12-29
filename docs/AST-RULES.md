@@ -68,6 +68,9 @@ when an entry has no rule file, or when an entry has no reason.
   Remove the field from the log call.
 - `no-system-clock-in-layers`: Domain and app never read the system clock or
   use real timers (ADR-010, ER-004). Inject the clock.
+- `no-test-event-marker-in-tests`: The control character U+0016 marks events
+  in `go test -json`. A literal holding it in a test file can forge a run
+  event (F-02 of v0.0.4, ER-010).
 - `no-third-party-in-domain`: `internal/domain` never imports third-party
   modules. Keep the domain pure (ADR-010).
 - `no-trivial-assertion`: An assertion that can never fail proves nothing and
@@ -75,6 +78,10 @@ when an entry has no rule file, or when an entry has no reason.
 - `shell-needs-strict-mode`: A shell script without `set -u` hides typos in
   variable names. Bash scripts also need `set -o pipefail`, so a failing
   stage of a pipe is not lost. A POSIX `sh` hook cannot rely on `pipefail`.
+- `test-main-must-run`: A `TestMain` without `m.Run()` or calling `os.Exit`
+  with an integer literal skips tests and can silence `architecture_test.go`
+  (F-02 of v0.0.4, ER-010). Call `os.Exit(m.Run())` or store `m.Run()` in a
+  variable and pass that variable to `os.Exit`.
 - `test-needs-assertion`: A test without an assertion passes whatever the
   code does. Call `t.Error`, `t.Fatal`, `t.Run` or a helper that takes `t`.
 - `todo-needs-issue-reference`: A TODO, FIXME or XXX without an issue
