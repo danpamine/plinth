@@ -78,9 +78,13 @@ changed_paths() {
 
 unset PIPELINE_CHANGED_FILE
 RUNNER_CHANGED_TMP=$(mktemp "${TMPDIR:-/tmp}/plinth-changed.XXXXXX") || exit 2
+trap 'rm -f "${RUNNER_CHANGED_TMP:-}"' EXIT
 if changed_paths >"$RUNNER_CHANGED_TMP" 2>/dev/null; then
-  export PIPELINE_CHANGED_FILE=$RUNNER_CHANGED_TMP
+  engine_load_changed "$RUNNER_CHANGED_TMP"
 fi
+rm -f "$RUNNER_CHANGED_TMP"
+unset RUNNER_CHANGED_TMP
+trap - EXIT
 
 # Every step names the modes that run it. A step runs in the earliest mode
 # where it can run, and a later local mode does not repeat it: pre-commit
@@ -157,6 +161,4 @@ register_step 'pre-push ci' guard 'Guard' '' \
   "$SCRIPT_DIR/steps/guard.sh"
 
 engine_run
-status=$?
-rm -f "$RUNNER_CHANGED_TMP"
-exit "$status"
+exit $?
