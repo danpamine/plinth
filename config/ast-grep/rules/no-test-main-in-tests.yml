@@ -1,0 +1,11 @@
+id: no-test-main-in-tests
+language: go
+severity: error
+message: 'No TestMain function in test files (F-02 of v0.0.5, ER-010).'
+files:
+  - '**/*_test.go'
+rule:
+  kind: function_declaration
+  has:
+    field: name
+    regex: '^TestMain$'

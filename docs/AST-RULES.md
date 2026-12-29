@@ -35,7 +35,10 @@ when an entry has no rule file, or when an entry has no reason.
   `_` hides a failure. Check or assert on the result.
 - `no-ignored-test`: No skipped tests via `t.Skip` or an always-true condition
   (ER-005). Fix the test or delete it.
-- `no-init-func`: No `init` function. Build state in the composition root.
+- `no-init-func`: No `init` function in `cmd/`, `internal/` or any
+  `*_test.go` file, including the root package (F-02 of v0.0.5, ER-010).
+  Build state in the composition root instead of running code at package
+  load. This rule does not stop package-level variable initializers.
 - `no-lint-suppression`: No lint suppression of any kind (ER-005). Fix the
   cause.
 - `no-map-range-in-layers`: Map iteration order is random in Go, which breaks
@@ -47,6 +50,11 @@ when an entry has no rule file, or when an entry has no reason.
   `internal/adapters` (ADR-010).
 - `no-os-env-in-layers`: Domain and app never read or write environment
   variables (ADR-010). Read them in `internal/adapters` and pass them in.
+- `no-os-exit-in-tests`: No `os.Exit` call in test files, including
+  aliased and dot imports of `os` (F-02 of v0.0.5, ER-010). A test calling
+  `os.Exit` can abort the runner before other tests run. This rule does
+  not stop indirect calls through a variable, parenthesized callees,
+  `syscall.Exit` or package-level variable initializers.
 - `no-package-level-mutable-state`: No package-level mutable state. Keep the
   value in a struct or pass it in. Blank-identifier (`_`) interface checks,
   sentinel errors (`errors.New`), compiled regular expressions
@@ -68,9 +76,13 @@ when an entry has no rule file, or when an entry has no reason.
   Remove the field from the log call.
 - `no-system-clock-in-layers`: Domain and app never read the system clock or
   use real timers (ADR-010, ER-004). Inject the clock.
-- `no-test-event-marker-in-tests`: The control character U+0016 marks events
-  in `go test -json`. A literal holding it in a test file can forge a run
-  event (F-02 of v0.0.4, ER-010).
+- `no-test-main-in-tests`: No `TestMain` function in test files, including
+  the root package and any parameter list (F-02 of v0.0.5, ER-010). A
+  `TestMain` can skip `m.Run()`, filter tests or print a forged
+  `=== RUN   Test...` line, which `test2json` accepts without its U+0016
+  marker until it has seen one. This rule does not stop a regular test
+  from printing a run event line (tracked in #307) or package-level
+  variable initializers.
 - `no-third-party-in-domain`: `internal/domain` never imports third-party
   modules. Keep the domain pure (ADR-010).
 - `no-trivial-assertion`: An assertion that can never fail proves nothing and
@@ -78,10 +90,6 @@ when an entry has no rule file, or when an entry has no reason.
 - `shell-needs-strict-mode`: A shell script without `set -u` hides typos in
   variable names. Bash scripts also need `set -o pipefail`, so a failing
   stage of a pipe is not lost. A POSIX `sh` hook cannot rely on `pipefail`.
-- `test-main-must-run`: A `TestMain` without `m.Run()` or calling `os.Exit`
-  with an integer literal skips tests and can silence `architecture_test.go`
-  (F-02 of v0.0.4, ER-010). Call `os.Exit(m.Run())` or store `m.Run()` in a
-  variable and pass that variable to `os.Exit`.
 - `test-needs-assertion`: A test without an assertion passes whatever the
   code does. Call `t.Error`, `t.Fatal`, `t.Run` or a helper that takes `t`.
 - `todo-needs-issue-reference`: A TODO, FIXME or XXX without an issue

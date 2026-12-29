@@ -1,0 +1,48 @@
+id: no-os-exit-in-tests
+valid:
+  - |
+    package sample
+    func TestOther(t *testing.T) {
+        other.Exit(0)
+    }
+  - |
+    package sample
+    import "os"
+    func TestCode(t *testing.T) {
+        _ = os.ErrNotExist
+    }
+  - |
+    package sample
+    func TestLocal(t *testing.T) {
+        Exit(0)
+    }
+  - |
+    package sample
+    import o "example.com/other"
+    func TestAlias(t *testing.T) {
+        o.Exit(0)
+    }
+invalid:
+  - |
+    package sample
+    func TestExit(t *testing.T) {
+        os.Exit(0)
+    }
+  - |
+    package sample
+    import "os"
+    func TestExit(t *testing.T) {
+        os.Exit(1)
+    }
+  - |
+    package sample
+    import o "os"
+    func TestExit(t *testing.T) {
+        o.Exit(0)
+    }
+  - |
+    package sample
+    import . "os"
+    func TestExit(t *testing.T) {
+        Exit(0)
+    }

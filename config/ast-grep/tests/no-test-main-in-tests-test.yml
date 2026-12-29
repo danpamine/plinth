@@ -1,0 +1,27 @@
+id: no-test-main-in-tests
+valid:
+  - |
+    func TestMainReturns(t *testing.T) {
+        t.Fatal("ok")
+    }
+  - |
+    func (s *Suite) TestMain(m *testing.M) {
+        m.Run()
+    }
+  - |
+    func testMain(t *testing.T) {
+        t.Fatal("ok")
+    }
+invalid:
+  - |
+    func TestMain(m *testing.M) {
+        os.Exit(m.Run())
+    }
+  - |
+    func TestMain(m *testing.M) {}
+  - |
+    func TestMain(t *testing.T) {
+        t.Fatal("not testing.M")
+    }
+  - |
+    func TestMain() {}
