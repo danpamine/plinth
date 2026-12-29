@@ -92,46 +92,23 @@ func isTestName(name string) bool {
 	return !unicode.IsLower(r)
 }
 
-func testingImports(file *ast.File) (map[string]bool, bool) {
-	names := map[string]bool{}
-	dot := false
-	for _, spec := range file.Imports {
-		path, err := strconv.Unquote(spec.Path.Value)
-		if err != nil || path != "testing" {
-			continue
-		}
-		if spec.Name == nil {
-			names["testing"] = true
-			continue
-		}
-		switch spec.Name.Name {
-		case "_":
-		case ".":
-			dot = true
-		default:
-			names[spec.Name.Name] = true
-		}
-	}
-	return names, dot
-}
-
-func isTestingT(expr ast.Expr, names map[string]bool, dot bool) bool {
+func isTestingT(expr ast.Expr) bool {
 	star, ok := expr.(*ast.StarExpr)
 	if !ok {
 		return false
 	}
 	if ident, ok := star.X.(*ast.Ident); ok {
-		return dot && ident.Name == "T"
+		return ident.Name == "T"
 	}
 	sel, ok := star.X.(*ast.SelectorExpr)
 	if !ok || sel.Sel.Name != "T" {
 		return false
 	}
-	ident, ok := sel.X.(*ast.Ident)
-	return ok && names[ident.Name]
+	_, ok = sel.X.(*ast.Ident)
+	return ok
 }
 
-func isTestFunc(fn *ast.FuncDecl, names map[string]bool, dot bool) bool {
+func isTestFunc(fn *ast.FuncDecl) bool {
 	if fn.Recv != nil || fn.Body == nil || !isTestName(fn.Name.Name) {
 		return false
 	}
@@ -145,7 +122,7 @@ func isTestFunc(fn *ast.FuncDecl, names map[string]bool, dot bool) bool {
 	if params == nil || len(params.List) != 1 || len(params.List[0].Names) > 1 {
 		return false
 	}
-	return isTestingT(params.List[0].Type, names, dot)
+	return isTestingT(params.List[0].Type)
 }
 
 func applyEdits(src []byte, edits []edit) []byte {
@@ -231,15 +208,11 @@ func main() {
 			if err != nil {
 				fatal(err)
 			}
-			names, dot := testingImports(parsed)
-			if len(names) == 0 && !dot {
-				continue
-			}
 			tokFile := fset.File(parsed.Pos())
 			var edits []edit
 			for _, decl := range parsed.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || !isTestFunc(fn, names, dot) {
+				if !ok || !isTestFunc(fn) {
 					continue
 				}
 				id := nextID
@@ -254,16 +227,19 @@ func main() {
 			if len(edits) == 0 {
 				continue
 			}
-			lastImportEnd := 0
+			insertAt := 0
 			for _, decl := range parsed.Decls {
 				gd, ok := decl.(*ast.GenDecl)
 				if ok && gd.Tok == token.IMPORT {
-					lastImportEnd = tokFile.Offset(gd.End())
+					insertAt = tokFile.Offset(gd.End())
 				}
 			}
+			if insertAt == 0 {
+				insertAt = tokFile.Offset(parsed.Name.End())
+			}
 			edits = append(edits, edit{
-				offset: lastImportEnd,
-				text:   fmt.Sprintf(";import __plinth_os_%s \"os\";", nonce),
+				offset: insertAt,
+				text:   fmt.Sprintf(";import __plinth_os_%s \"os\"", nonce),
 			})
 			patched := applyEdits(src, edits)
 			dst := filepath.Join(overlayDir, fmt.Sprintf("%d.go", fileIdx))
