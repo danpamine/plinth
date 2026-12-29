@@ -47,7 +47,7 @@ source "$SCRIPT_DIR/logging.sh"
 # shellcheck source=engine.sh
 source "$SCRIPT_DIR/engine.sh"
 
-# changed_paths: prints the changed paths of the mode, one per line, and
+# changed_paths: prints the changed paths of the mode, NUL-separated, and
 # fails when they are unknown, so that every step runs.
 #   pre-commit  the staged files
 #   pre-push    the files changed since the merge base with origin/main,
@@ -58,22 +58,20 @@ changed_paths() {
   local base
   case $MODE in
     pre-commit)
-      git -C "$PROJECT_ROOT" -c core.quotePath=false diff --cached \
-        --name-only --no-renames
+      git -C "$PROJECT_ROOT" diff --cached --name-only --no-renames -z
       ;;
     pre-push)
       git -C "$PROJECT_ROOT" rev-parse --verify --quiet origin/main \
         >/dev/null || return 1
       base=$(git -C "$PROJECT_ROOT" merge-base origin/main HEAD) || return 1
-      git -C "$PROJECT_ROOT" -c core.quotePath=false diff --name-only \
-        --no-renames "$base" || return 1
-      git -C "$PROJECT_ROOT" -c core.quotePath=false ls-files --others \
-        --exclude-standard
+      git -C "$PROJECT_ROOT" diff --name-only --no-renames -z "$base" ||
+        return 1
+      git -C "$PROJECT_ROOT" ls-files --others --exclude-standard -z
       ;;
     ci)
       [[ -n ${PIPELINE_BASE:-} ]] || return 1
-      git -C "$PROJECT_ROOT" -c core.quotePath=false diff --name-only \
-        --no-renames "$PIPELINE_BASE" HEAD
+      git -C "$PROJECT_ROOT" diff --name-only --no-renames -z \
+        "$PIPELINE_BASE" HEAD
       ;;
   esac
 }

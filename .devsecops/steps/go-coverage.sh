@@ -114,9 +114,12 @@ missing=$(awk -v expected_file="$expected" '
     }
     close(expected_file)
   }
-  NR > 1 && $2 > 0 {
-    split($1, part, ":")
-    package = part[1]
+  NR > 1 {
+    stmts = $(NF - 1)
+    if (stmts + 0 <= 0) next
+    package = $0
+    sub(/ [0-9]+ [0-9]+$/, "", package)
+    sub(/:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+$/, "", package)
     sub(/\/[^\/]*$/, "", package)
     seen[package] = 1
   }
@@ -136,19 +139,26 @@ fi
 # One profile line per block: <file>:<from>,<to> <statements> <count>. A
 # package with no test files still has its blocks, with count 0.
 uncovered=$(awk '
-  NR > 1 && $2 > 0 {
-    statements[$1] = $2
-    if ($3 > 0) hit[$1] = 1
+  NR > 1 {
+    count = $NF
+    stmts = $(NF - 1)
+    if (stmts + 0 <= 0) next
+    block = $0
+    sub(/ [0-9]+ [0-9]+$/, "", block)
+    statements[block] = stmts
+    if (count + 0 > 0) hit[block] = 1
   }
   END {
     for (block in statements) {
       if (block in hit) continue
-      split(block, part, ":")
-      split(part[2], edge, /[.,]/)
-      package = part[1]
+      pos = block
+      sub(/.*:/, "", pos)
+      package = block
+      sub(/:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+$/, "", package)
+      file = package
       sub(/\/[^\/]*$/, "", package)
-      file = part[1]
       sub(/.*\//, "", file)
+      split(pos, edge, /[.,]/)
       printf "%s: %s lines %d-%d not covered\n", package, file, edge[1], edge[3]
     }
   }' "$tmp/cover.out" | LC_ALL=C sort -V) || exit 1

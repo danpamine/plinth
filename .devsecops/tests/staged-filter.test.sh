@@ -121,6 +121,18 @@ check 'a nested manifest matches the nested pattern' \
 check 'a nested manifest does not match the root-only pattern' \
   "$(helper "$repo" pre-commit '^go\.mod$')" '10|no staged Go files'
 
+special_non_ascii=$(printf 'caf\303\251.go')
+for special_name in \
+  $'a\tb.go' \
+  $'a\nb.go' \
+  'a"b.go' \
+  "$special_non_ascii"; do
+  repo=$(new_repo "special-${#special_name}-$(printf '%s' "$special_name" | cksum | awk '{ print $1 }')")
+  (cd "$repo" && printf 'package main\n' > "$special_name" && git add -- "$special_name")
+  check "a staged Go file with a special name runs the step ($special_name)" \
+    "$(helper "$repo" pre-commit '\.go$')" '0|reached'
+done
+
 repo=$(new_repo deleted)
 (cd "$repo" && git rm -q base.txt)
 check 'a deleted file does not count as staged' \
