@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -720,5 +721,70 @@ func TestOSFileSystemApplyFailureLeavesNoPartialOutput(t *testing.T) {
 		if !errors.Is(err, sentinel) || !errors.Is(err, removeAllErr) || !errors.Is(err, removeErr) {
 			t.Fatalf("expected all three errors joined, got %v", err)
 		}
+	})
+}
+
+func TestOSFileSystemApplyContextCancellation(t *testing.T) {
+	t.Run("cancels during ops and removes staging directory", func(t *testing.T) {
+		parent := t.TempDir()
+		target := filepath.Join(parent, "demo")
+		ctx, cancel := context.WithCancel(context.Background())
+		ops := defaultFSOps()
+		origWrite := ops.writeFile
+		ops.writeFile = func(name string, data []byte, mode fs.FileMode) error {
+			cancel()
+			return origWrite(name, data, mode)
+		}
+		err := newOSFileSystemWithOps(ops).ApplyContext(ctx, target, samplePlan())
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context.Canceled, got %v", err)
+		}
+		assertParentEntries(t, parent)
+	})
+
+	t.Run("cancels before staging dir is created", func(t *testing.T) {
+		parent := t.TempDir()
+		target := filepath.Join(parent, "demo")
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		err := NewOSFileSystem().ApplyContext(ctx, target, samplePlan())
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context.Canceled, got %v", err)
+		}
+		assertParentEntries(t, parent)
+	})
+
+	t.Run("cancels after last op and before rename", func(t *testing.T) {
+		parent := t.TempDir()
+		target := filepath.Join(parent, "demo")
+		plan := app.Plan{
+			Ops: []app.FileOp{{Kind: app.OpWriteFile, Path: "a.txt", Mode: app.ModeFile, Content: []byte("a")}},
+		}
+		ctx1, cancel1 := context.WithCancel(context.Background())
+		ops1 := defaultFSOps()
+		origWrite := ops1.writeFile
+		ops1.writeFile = func(name string, data []byte, mode fs.FileMode) error {
+			cancel1()
+			return origWrite(name, data, mode)
+		}
+		if err := newOSFileSystemWithOps(ops1).ApplyContext(ctx1, target, plan); !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context.Canceled after last op, got %v", err)
+		}
+		assertParentEntries(t, parent)
+
+		ctx2, cancel2 := context.WithCancel(context.Background())
+		ops2 := defaultFSOps()
+		origChmod := ops2.chmod
+		ops2.chmod = func(name string, mode fs.FileMode) error {
+			err := origChmod(name, mode)
+			if mode == app.ModeDir && filepath.Dir(name) == parent {
+				cancel2()
+			}
+			return err
+		}
+		if err := newOSFileSystemWithOps(ops2).ApplyContext(ctx2, target, app.Plan{}); !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context.Canceled before rename, got %v", err)
+		}
+		assertParentEntries(t, parent)
 	})
 }
