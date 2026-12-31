@@ -16,9 +16,10 @@ const (
 )
 
 type NewOptions struct {
-	Name string
-	API  string
-	Web  string
+	Name         string
+	API          string
+	Web          string
+	Placeholders map[string]any
 }
 
 type TargetNotEmptyError struct {
@@ -108,7 +109,11 @@ func New(packs PackSource, fileSystem FileSystem, opts NewOptions) (Plan, error)
 	if err != nil {
 		return Plan{}, fmt.Errorf("build plan: %w", err)
 	}
-	return plan, nil
+	rendered, err := domain.RenderPlan(plan, opts.Placeholders)
+	if err != nil {
+		return Plan{}, fmt.Errorf("render plan: %w", err)
+	}
+	return rendered, nil
 }
 
 func requestedPacks(opts NewOptions) []packRequest {
