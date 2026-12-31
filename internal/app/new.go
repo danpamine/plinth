@@ -16,11 +16,9 @@ const (
 )
 
 type NewOptions struct {
-	Name      string
-	API       string
-	Web       string
-	SignerKey string
-	Owner     string
+	Name string
+	API  string
+	Web  string
 }
 
 type TargetNotEmptyError struct {
@@ -42,6 +40,24 @@ func (e *UnknownPackError) Error() string {
 		return fmt.Sprintf("unknown %s pack %q; available packs: none", e.Kind, e.Name)
 	}
 	return fmt.Sprintf("unknown %s pack %q; available packs: %s", e.Kind, e.Name, strings.Join(e.Available, ", "))
+}
+
+type PackIDError struct {
+	Want string
+	Got  string
+}
+
+func (e *PackIDError) Error() string {
+	return fmt.Sprintf("loaded pack has id %q, want %q", e.Got, e.Want)
+}
+
+type MissingRequirementError struct {
+	Pack     string
+	Requires string
+}
+
+func (e *MissingRequirementError) Error() string {
+	return fmt.Sprintf("pack %q requires %q, which is not selected", e.Pack, e.Requires)
 }
 
 type PackKindError struct {
@@ -85,6 +101,9 @@ func New(packs PackSource, fileSystem FileSystem, opts NewOptions) (Plan, error)
 		}
 		inputs = append(inputs, input)
 	}
+	if err := validateSelectedRequirements(inputs); err != nil {
+		return Plan{}, err
+	}
 	plan, err := domain.BuildPlan(inputs)
 	if err != nil {
 		return Plan{}, fmt.Errorf("build plan: %w", err)
@@ -115,6 +134,12 @@ func loadRequestedPack(packs PackSource, req packRequest, available []string) (P
 	if err != nil {
 		return PackInput{}, fmt.Errorf("load %s pack %q: %w", req.kind, req.id, err)
 	}
+	if input.Pack.ID != req.id {
+		return PackInput{}, &PackIDError{
+			Want: req.id,
+			Got:  input.Pack.ID,
+		}
+	}
 	if input.Pack.Kind != req.kind {
 		return PackInput{}, &PackKindError{
 			Name: req.id,
@@ -123,4 +148,19 @@ func loadRequestedPack(packs PackSource, req packRequest, available []string) (P
 		}
 	}
 	return input, nil
+}
+
+func validateSelectedRequirements(inputs []PackInput) error {
+	selected := make(map[string]bool, len(inputs))
+	for _, input := range inputs {
+		selected[input.Pack.ID] = true
+	}
+	for _, input := range inputs {
+		for _, req := range input.Pack.Requires {
+			if !selected[req] {
+				return &MissingRequirementError{Pack: input.Pack.ID, Requires: req}
+			}
+		}
+	}
+	return nil
 }

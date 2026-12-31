@@ -67,11 +67,12 @@ func (f *fakeFileSystem) Apply(target string, _ app.Plan) error {
 	return f.applyErr
 }
 
-func mustPackInput(t *testing.T, id, kind, defaultClass string, files ...app.PackFile) app.PackInput {
+func mustPackInput(t *testing.T, id, kind, defaultClass string, requires []string, files ...app.PackFile) app.PackInput {
 	t.Helper()
 	pack, err := app.NewPack(app.PackSpec{
 		ID:           id,
 		Kind:         kind,
+		Requires:     requires,
 		DefaultClass: defaultClass,
 	})
 	if err != nil {
@@ -89,14 +90,14 @@ func planPaths(plan app.Plan) []string {
 }
 
 func TestNewReturnsPlanWithoutWriting(t *testing.T) {
-	core := mustPackInput(t, "core", "core", "managed",
+	core := mustPackInput(t, "core", "core", "managed", nil,
 		app.PackFile{Path: "AGENTS.md", Content: []byte("rules\n")},
 		app.PackFile{Path: "docs/README.md", Content: []byte("docs\n")},
 	)
-	api := mustPackInput(t, "api-go", "api", "owned",
+	api := mustPackInput(t, "api-go", "api", "owned", []string{"core"},
 		app.PackFile{Path: "apps/api/go.mod", Content: []byte("module demo\n")},
 	)
-	web := mustPackInput(t, "web-ts", "web", "owned",
+	web := mustPackInput(t, "web-ts", "web", "owned", []string{"core"},
 		app.PackFile{Path: "apps/web/package.json", Content: []byte("{}\n")},
 	)
 
@@ -104,9 +105,7 @@ func TestNewReturnsPlanWithoutWriting(t *testing.T) {
 		sources := newFakePackSource(core, api, web)
 		fileSystem := &fakeFileSystem{empty: true}
 		plan, err := app.New(sources, fileSystem, app.NewOptions{
-			Name:      "demo",
-			SignerKey: "signer.pub",
-			Owner:     "octocat",
+			Name: "demo",
 		})
 		if err != nil {
 			t.Fatalf("New() unexpected error: %v", err)
@@ -145,7 +144,7 @@ func TestNewReturnsPlanWithoutWriting(t *testing.T) {
 }
 
 func TestNewFailsWhenTargetIsNotEmpty(t *testing.T) {
-	core := mustPackInput(t, "core", "core", "managed",
+	core := mustPackInput(t, "core", "core", "managed", nil,
 		app.PackFile{Path: "README.md", Content: []byte("hello\n")},
 	)
 	sources := newFakePackSource(core)
@@ -200,10 +199,10 @@ func TestNewValidatesTargetAndFilesystemErrors(t *testing.T) {
 }
 
 func TestNewHandlesPackSourceErrors(t *testing.T) {
-	core := mustPackInput(t, "core", "core", "managed",
+	core := mustPackInput(t, "core", "core", "managed", nil,
 		app.PackFile{Path: "README.md", Content: []byte("core\n")},
 	)
-	api := mustPackInput(t, "api-go", "api", "owned",
+	api := mustPackInput(t, "api-go", "api", "owned", nil,
 		app.PackFile{Path: "apps/api/go.mod", Content: []byte("module demo\n")},
 	)
 
@@ -280,8 +279,56 @@ func TestNewHandlesPackSourceErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("loaded pack id mismatch", func(t *testing.T) {
+		other := mustPackInput(t, "other-api", "api", "owned", nil,
+			app.PackFile{Path: "apps/api/go.mod", Content: []byte("module demo\n")},
+		)
+		sources := newFakePackSource(core)
+		sources.list = append(sources.list, "api-go")
+		sources.packs["api-go"] = other
+		fileSystem := &fakeFileSystem{empty: true}
+		_, err := app.New(sources, fileSystem, app.NewOptions{Name: "demo", API: "api-go"})
+		var got *app.PackIDError
+		if !errors.As(err, &got) {
+			t.Fatalf("expected *app.PackIDError, got %T: %v", err, err)
+		}
+		if got.Want != "api-go" || got.Got != "other-api" {
+			t.Fatalf("got %+v, want want=api-go got=other-api", got)
+		}
+		msg := got.Error()
+		if !strings.Contains(msg, "api-go") || !strings.Contains(msg, "other-api") {
+			t.Fatalf("error message %q missing expected ids", msg)
+		}
+	})
+
+	t.Run("missing required pack is not auto-loaded", func(t *testing.T) {
+		apiNeedsWeb := mustPackInput(t, "api-go", "api", "owned", []string{"web-ts"},
+			app.PackFile{Path: "apps/api/go.mod", Content: []byte("module demo\n")},
+		)
+		web := mustPackInput(t, "web-ts", "web", "owned", nil,
+			app.PackFile{Path: "apps/web/package.json", Content: []byte("{}\n")},
+		)
+		sources := newFakePackSource(core, apiNeedsWeb, web)
+		fileSystem := &fakeFileSystem{empty: true}
+		_, err := app.New(sources, fileSystem, app.NewOptions{Name: "demo", API: "api-go"})
+		var got *app.MissingRequirementError
+		if !errors.As(err, &got) {
+			t.Fatalf("expected *app.MissingRequirementError, got %T: %v", err, err)
+		}
+		if got.Pack != "api-go" || got.Requires != "web-ts" {
+			t.Fatalf("got %+v, want pack=api-go requires=web-ts", got)
+		}
+		msg := got.Error()
+		if !strings.Contains(msg, "api-go") || !strings.Contains(msg, "web-ts") {
+			t.Fatalf("error message %q missing pack or requirement", msg)
+		}
+		if slices.Contains(sources.loaded, "web-ts") {
+			t.Fatalf("expected web-ts not to be auto-loaded, loaded=%v", sources.loaded)
+		}
+	})
+
 	t.Run("plan conflict across packs", func(t *testing.T) {
-		conflicting := mustPackInput(t, "api-go", "api", "owned",
+		conflicting := mustPackInput(t, "api-go", "api", "owned", nil,
 			app.PackFile{Path: "README.md", Content: []byte("api\n")},
 		)
 		sources := newFakePackSource(core, conflicting)
