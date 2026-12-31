@@ -35,13 +35,8 @@ func DecodePack(data []byte) (app.Pack, error) {
 	if err != nil {
 		return app.Pack{}, fmt.Errorf("decode pack.toml: %w", err)
 	}
-	if undecoded := meta.Undecoded(); len(undecoded) > 0 {
-		keys := make([]string, len(undecoded))
-		for i, key := range undecoded {
-			keys[i] = key.String()
-		}
-		slices.Sort(keys)
-		return app.Pack{}, &UnknownKeysError{Keys: keys}
+	if unknown := unknownPackKeys(meta.Keys()); len(unknown) > 0 {
+		return app.Pack{}, &UnknownKeysError{Keys: unknown}
 	}
 	pack, err := app.NewPack(app.PackSpec{
 		ID:           raw.ID,
@@ -57,4 +52,26 @@ func DecodePack(data []byte) (app.Pack, error) {
 		return app.Pack{}, fmt.Errorf("validate pack.toml: %w", err)
 	}
 	return pack, nil
+}
+
+func unknownPackKeys(keys []toml.Key) []string {
+	var unknown []string
+	for _, key := range keys {
+		if !isAllowedPackKey(key) {
+			unknown = append(unknown, key.String())
+		}
+	}
+	slices.Sort(unknown)
+	return unknown
+}
+
+func isAllowedPackKey(key toml.Key) bool {
+	switch key[0] {
+	case "id", "kind", "requires", "placeholders", "default_class", "executable", "empty_dirs":
+		return len(key) == 1
+	case "files":
+		return len(key) <= 2
+	default:
+		return false
+	}
 }

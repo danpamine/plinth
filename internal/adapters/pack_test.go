@@ -94,6 +94,27 @@ flag = true
 `,
 			[]string{"custom", "custom.flag"},
 		},
+		{
+			"wrong case top level keys",
+			`
+ID = "core"
+Kind = "core"
+default_class = "managed"
+`,
+			[]string{"ID", "Kind"},
+		},
+		{
+			"wrong case files table",
+			`
+id = "core"
+kind = "core"
+default_class = "managed"
+
+[Files]
+"README.md" = "owned"
+`,
+			[]string{"Files", `Files."README.md"`},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
