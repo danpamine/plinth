@@ -201,12 +201,6 @@ func TestNewPackRejectsInvalidPlaceholders(t *testing.T) {
 			assertValidationField(t, err, "placeholders", bad)
 		})
 	}
-	t.Run("duplicate placeholder", func(t *testing.T) {
-		spec := validPackSpec()
-		spec.Placeholders = []string{"owner", "owner"}
-		_, err := domain.NewPack(spec)
-		assertValidationField(t, err, "placeholders", "owner")
-	})
 }
 
 func TestNewPackRejectsInvalidClasses(t *testing.T) {

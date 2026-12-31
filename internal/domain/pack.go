@@ -148,7 +148,6 @@ func validateRequires(packID string, requires []string) error {
 }
 
 func validatePlaceholders(placeholders []string) error {
-	seen := make(map[string]bool, len(placeholders))
 	for _, name := range placeholders {
 		if !placeholderNamePattern.MatchString(name) {
 			return &ValidationError{
@@ -157,14 +156,6 @@ func validatePlaceholders(placeholders []string) error {
 				Reason: "is not a valid placeholder name",
 			}
 		}
-		if seen[name] {
-			return &ValidationError{
-				Field:  "placeholders",
-				Value:  name,
-				Reason: "is listed more than once",
-			}
-		}
-		seen[name] = true
 	}
 	return nil
 }
