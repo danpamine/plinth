@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -94,6 +95,10 @@ func (f *OSFileSystem) checkEmpty(path string) (targetStatus, error) {
 }
 
 func (f *OSFileSystem) Apply(target string, plan app.Plan) error {
+	return f.ApplyContext(context.Background(), target, plan)
+}
+
+func (f *OSFileSystem) ApplyContext(ctx context.Context, target string, plan app.Plan) error {
 	status, err := f.checkEmpty(target)
 	if err != nil {
 		return err
@@ -105,6 +110,9 @@ func (f *OSFileSystem) Apply(target string, plan app.Plan) error {
 	if err != nil {
 		return fmt.Errorf("resolve target %q: %w", target, err)
 	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("cancel before writing %q: %w", target, err)
+	}
 	createdParents, err := f.ensureParentDirs(filepath.Dir(absTarget))
 	if err != nil {
 		return f.cleanup(err, "", createdParents)
@@ -114,12 +122,21 @@ func (f *OSFileSystem) Apply(target string, plan app.Plan) error {
 		return f.cleanup(fmt.Errorf("create staging directory for %q: %w", target, err), "", createdParents)
 	}
 	for _, op := range plan.Ops {
+		if err := ctx.Err(); err != nil {
+			return f.cleanup(fmt.Errorf("cancel while writing %q: %w", target, err), stage, createdParents)
+		}
 		if opErr := f.applyOp(stage, op); opErr != nil {
 			return f.cleanup(opErr, stage, createdParents)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return f.cleanup(fmt.Errorf("cancel while writing %q: %w", target, err), stage, createdParents)
+	}
 	if err := f.ops.chmod(stage, status.mode); err != nil {
 		return f.cleanup(fmt.Errorf("set permissions on %q: %w", target, err), stage, createdParents)
+	}
+	if err := ctx.Err(); err != nil {
+		return f.cleanup(fmt.Errorf("cancel before moving %q: %w", target, err), stage, createdParents)
 	}
 	if err := f.ops.rename(stage, absTarget); err != nil {
 		return f.cleanup(fmt.Errorf("move staging directory into %q: %w", target, err), stage, createdParents)

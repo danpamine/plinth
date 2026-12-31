@@ -19,6 +19,7 @@ type NewOptions struct {
 	Name         string
 	API          string
 	Web          string
+	Owner        string
 	Placeholders map[string]any
 }
 
@@ -77,8 +78,13 @@ type packRequest struct {
 }
 
 func New(packs PackSource, fileSystem FileSystem, opts NewOptions) (Plan, error) {
-	if strings.TrimSpace(opts.Name) == "" {
-		return Plan{}, &ValidationError{Field: "name", Reason: "is required"}
+	if err := domain.ValidateProjectName(opts.Name); err != nil {
+		return Plan{}, fmt.Errorf("validate project name: %w", err)
+	}
+	if opts.Owner != "" {
+		if err := domain.ValidateOwnerLogin(opts.Owner); err != nil {
+			return Plan{}, fmt.Errorf("validate owner login: %w", err)
+		}
 	}
 	empty, err := fileSystem.IsEmpty(opts.Name)
 	if err != nil {
@@ -112,6 +118,12 @@ func New(packs PackSource, fileSystem FileSystem, opts NewOptions) (Plan, error)
 	rendered, err := domain.RenderPlan(plan, opts.Placeholders)
 	if err != nil {
 		return Plan{}, fmt.Errorf("render plan: %w", err)
+	}
+	if opts.Owner != "" {
+		rendered, err = domain.AppendFileOp(rendered, domain.FormatCodeOwners(rendered, opts.Owner))
+		if err != nil {
+			return Plan{}, fmt.Errorf("add codeowners: %w", err)
+		}
 	}
 	return rendered, nil
 }

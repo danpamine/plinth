@@ -1,0 +1,5 @@
+id = "core"
+kind = "core"
+placeholders = ["project_name"]
+default_class = "managed"
+empty_dirs = ["docs", "infra", "specs"]

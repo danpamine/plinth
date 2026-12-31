@@ -72,7 +72,11 @@ check.
 - **Requirement:** `plinth new <name> [--api <pack>] [--web <pack>]
   [--signer-key <public-key-file>] [--owner <login>]` creates a monorepo in
   `./<name>`. `--api` and `--web` select a pack of that kind by name. plinth
-  names no framework in any option.
+  names no framework in any option. When `--owner <login>` is given, plinth
+  writes `.github/CODEOWNERS` with one line `/<path> @<login>` per generated
+  file of class `protected`, sorted by path; without `--owner`, no file is
+  written. The login follows the GitHub format: letters, digits and hyphens,
+  no leading hyphen, at most 39 characters.
 - **Acceptance:** Given an empty or missing target, when the command runs,
   then `docs/`, `infra/`, `specs/` and the pipeline files exist and the exit
   code is 0. Given `--api <name>`, then the pack of that name is applied under
@@ -93,9 +97,18 @@ check.
 
 ### R-003 — Placeholders
 
-- **Requirement:** Placeholders (project name, root package, signer) are
-  `<% ... %>` markers in file contents and `@@name@@` markers in file names,
-  rendered into the generated tree.
+- **Requirement:** Placeholders (`project_name`, `root_package` and
+  `signer`) are `<% ... %>` markers in file contents and `@@name@@` markers in
+  file names, rendered into the generated tree. `project_name` is `<name>`.
+  `root_package` is `<name>` lowercased with every character outside `a-z` and
+  `0-9` dropped (`my-app` becomes `myapp`); if the result is empty or starts
+  with a digit, `root_package` is omitted so any pack using it fails naming
+  `root_package`. `signer` is the `allowed_signers` line
+  (`<principal> <type> <data>`) built from `--signer-key`, where `<principal>`
+  is the comment field (the third field of the key file, matching
+  `.devsecops/steps/guard.sh --signer-key`), or empty when omitted;
+  `--signer-key` accepts only a single-line public key file with type, data
+  and comment, and rejects anything else without reading further.
 - **Acceptance:** Given `plinth new demo` with the core pack, a literal
   search for `<%` finds nothing in any generated file, and a literal
   search for `@@` finds nothing in any generated file name. The core
@@ -436,10 +449,11 @@ plinth generates: those have no architecture imposed by plinth.
       `<% .name %>` and `@@name@@`). A path uses slash separators and is not
       empty, not absolute, with no `.` or `..` element, no empty element and no
       trailing slash.
-    - Out of the schema: `version` (the version of each pack in the lock is
-      supplied by the caller, and the issue that wires embedded and override
-      packs decides its source), post-generation notes (rejected by the strict
-      decode until a later issue adds the key) and path globs.
+    - Out of the schema: `version` (the version recorded for each pack in the
+      lock is the version of the plinth that generated the project, for both
+      embedded packs and packs of `--packs-dir`), post-generation notes
+      (rejected by the strict decode until a later issue adds the key) and
+      path globs.
   - `versions.toml` (all keys strict: an unknown key is an error):
     - `version` (string, required): version of the manifest.
     - `[languages]` (table, optional): language name to version string.
@@ -469,9 +483,9 @@ plinth generates: those have no architecture imposed by plinth.
     - `[[pack]]` (array of tables, optional, sorted by `id` when built from a
       plan):
       - `id` (string, required): unique pack id, in the `pack.toml` name format.
-      - `version` (string, required): pack version supplied by the caller;
-        `pack.toml` has no `version` key, and the issue that wires embedded and
-        override packs decides its source.
+      - `version` (string, required): version of the plinth that generated the
+        project, for both embedded packs and packs of `--packs-dir`;
+        `pack.toml` has no `version` key.
     - `[[file]]` (array of tables, optional, sorted by `path` when built from a
       plan):
       - `path` (string, required): unique path, in the `pack.toml` path format.
@@ -675,3 +689,9 @@ moves to the next release.
   installed-binary `[tools.<name>.sha256]` table and an optional release
   archive `[tools.<name>.archive]` table. `source`, `build` and `module` stay
   out of the schema for now, and pack files reject version literals.
+- 2026-12-31: R-001 defines `--owner` login validation and
+  `.github/CODEOWNERS` generation; R-003 names the placeholder keys
+  (`project_name`, `root_package` and `signer`), `root_package` derivation and
+  `signer` formatting; section 4 sets each lock pack `version` to the version
+  of the plinth that generated the project, for embedded and `--packs-dir`
+  packs (issue #28, ER-001).
