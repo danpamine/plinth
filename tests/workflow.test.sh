@@ -7,6 +7,7 @@ export LC_ALL
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
 workflow=$root/.github/workflows/ci.yml
 guard_workflow=$root/.github/workflows/guard.yml
+release_workflow=$root/.github/workflows/release.yml
 installer=$root/.devsecops/install-tools.sh
 agents=$root/AGENTS.md
 guard=$root/.devsecops/steps/guard.sh
@@ -740,6 +741,480 @@ assert_contains 'settings runbook documents pull_request_target' "$settings_text
   'pull_request_target'
 assert_contains 'settings runbook says guard runs from the base branch' \
   "$settings_text" 'base branch'
+
+check 'release workflow exists' \
+  "$([[ -f $release_workflow ]] && printf yes || printf no)" yes
+
+yaml_job_block() {
+  local file=$1 job=$2
+  awk -v job="$job" '
+    /^jobs:[[:space:]]*(#.*)?$/ { in_jobs = 1; next }
+    in_jobs && /^[^[:space:]#]/ { exit }
+    in_jobs && !in_job && $0 ~ "^  " job ":[[:space:]]*(#.*)?$" {
+      in_job = 1
+      print
+      next
+    }
+    in_job && /^  [A-Za-z0-9_-]+:[[:space:]]*(#.*)?$/ { exit }
+    in_job { print }
+  ' "$file"
+}
+
+release_triggers_on_v_tags() {
+  local file=$1
+  [[ -f $file ]] || return 1
+  awk '
+    BEGIN { ok = 1; seen_on = 0; seen_push = 0; seen_tags = 0; tag_items = 0; in_on = 0; in_push = 0; in_tags = 0 }
+    /^[[:space:]]*(#.*)?$/ { next }
+    !in_on && /^on:[[:space:]]*(#.*)?$/ { seen_on = 1; in_on = 1; next }
+    !in_on && /^on:/ { ok = 0; next }
+    in_on && /^[^[:space:]]/ { in_on = 0; in_push = 0; in_tags = 0; next }
+    in_on {
+      line = $0
+      sub(/[[:space:]]+#.*$/, "", line)
+      sub(/[[:space:]]+$/, "", line)
+      if (line ~ /^  [^[:space:]]/) {
+        in_push = 0
+        in_tags = 0
+        if (line ~ /^  push:$/) {
+          seen_push++
+          in_push = 1
+        } else {
+          ok = 0
+        }
+        next
+      }
+      if (!in_push) { ok = 0; next }
+      if (line ~ /^    [^[:space:]]/) {
+        in_tags = 0
+        if (line ~ /^    tags:[[:space:]]*\[[[:space:]]*("v\*"|'\''v\*'\''|v\*)[[:space:]]*\]$/) {
+          seen_tags++
+          tag_items = 1
+        } else if (line ~ /^    tags:$/) {
+          seen_tags++
+          in_tags = 1
+        } else {
+          ok = 0
+        }
+        next
+      }
+      if (in_tags && line ~ /^      -[[:space:]]+("v\*"|'\''v\*'\''|v\*)$/) {
+        tag_items++
+        next
+      }
+      ok = 0
+    }
+    END { exit (ok && seen_on == 1 && seen_push == 1 && seen_tags == 1 && tag_items == 1) ? 0 : 1 }
+  ' "$file"
+}
+
+release_permissions_valid() {
+  local file=$1
+  [[ -f $file ]] || return 1
+  awk '
+    BEGIN {
+      ok = 1; in_top = 0; in_jobs = 0; in_job_perms = 0
+      top_seen = 0; top_count = 0; top_contents_read = 0
+      pub_seen = 0; gate_seen = 0; pub_contents_write = 0; pub_write_count = 0
+      cur_job = ""
+    }
+    /^[[:space:]]*(#.*)?$/ { next }
+    {
+      line = $0
+      sub(/[[:space:]]+#.*$/, "", line)
+      sub(/[[:space:]]+$/, "", line)
+    }
+    /^permissions:/ {
+      in_jobs = 0; in_job_perms = 0; cur_job = ""
+      top_seen++
+      if (line ~ /^permissions:$/) {
+        in_top = 1
+      } else {
+        ok = 0
+      }
+      next
+    }
+    /^jobs:$/ { in_top = 0; in_job_perms = 0; in_jobs = 1; next }
+    /^[^[:space:]]/ { in_top = 0; in_jobs = 0; in_job_perms = 0; cur_job = ""; next }
+    in_top {
+      if (line ~ /^  contents:[[:space:]]*read$/) {
+        top_count++
+        top_contents_read++
+      } else {
+        ok = 0
+      }
+      next
+    }
+    in_jobs && line ~ /^  [A-Za-z0-9_-]+:$/ {
+      in_job_perms = 0
+      cur_job = line
+      sub(/^  /, "", cur_job)
+      sub(/:$/, "", cur_job)
+      if (cur_job == "publish") pub_seen = 1
+      if (cur_job == "gate") gate_seen = 1
+      next
+    }
+    in_jobs && line ~ /^    permissions:/ {
+      if (line ~ /^    permissions:$/) {
+        in_job_perms = 1
+      } else if (line ~ /^    permissions:[[:space:]]*read-all$/) {
+        in_job_perms = 0
+        if (cur_job == "publish") ok = 0
+      } else {
+        ok = 0
+        in_job_perms = 0
+      }
+      next
+    }
+    in_jobs && line ~ /^    [^[:space:]]/ { in_job_perms = 0; next }
+    in_jobs && in_job_perms {
+      if (line ~ /^      contents:[[:space:]]*write$/) {
+        if (cur_job == "publish") {
+          pub_contents_write++
+          pub_write_count++
+        } else {
+          ok = 0
+        }
+      } else if (line ~ /^      [A-Za-z0-9_-]+:[[:space:]]*write$/) {
+        ok = 0
+      } else if (line !~ /^      [A-Za-z0-9_-]+:[[:space:]]*(read|none)$/) {
+        ok = 0
+      }
+      next
+    }
+    END {
+      valid = ok && top_seen == 1 && top_count == 1 && top_contents_read == 1 \
+        && pub_seen == 1 && gate_seen == 1 \
+        && pub_contents_write == 1 && pub_write_count == 1
+      exit valid ? 0 : 1
+    }
+  ' "$file"
+}
+
+release_uses_pinned_by_sha() {
+  local file=$1
+  [[ -f $file ]] || return 1
+  awk '
+    BEGIN { count = 0; ok = 1 }
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*(-[[:space:]]+)?uses:/ {
+      line = $0
+      sub(/^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*/, "", line)
+      sub(/[[:space:]]+#.*$/, "", line)
+      sub(/[[:space:]]+$/, "", line)
+      gsub(/^["'\'']|["'\'']$/, "", line)
+      count++
+      if (line !~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*@[0-9a-f]{40}$/) {
+        ok = 0
+      }
+    }
+    END { exit (count > 0 && ok) ? 0 : 1 }
+  ' "$file"
+}
+
+release_publish_needs_gate() {
+  local file=$1 pub gate
+  [[ -f $file ]] || return 1
+  gate=$(yaml_job_block "$file" gate)
+  pub=$(yaml_job_block "$file" publish)
+  [[ -n $gate && -n $pub ]] || return 1
+  printf '%s\n' "$pub" | awk '
+    BEGIN { found = 0; in_needs = 0 }
+    /^    needs:[[:space:]]*gate[[:space:]]*(#.*)?$/ { found = 1; next }
+    /^    needs:[[:space:]]*\[[^]]*\bgate\b[^]]*\][[:space:]]*(#.*)?$/ { found = 1; next }
+    /^    needs:[[:space:]]*(#.*)?$/ { in_needs = 1; next }
+    in_needs && /^      -[[:space:]]+gate[[:space:]]*(#.*)?$/ { found = 1; next }
+    in_needs && /^    [^[:space:]]/ { in_needs = 0 }
+    END { exit found ? 0 : 1 }
+  '
+}
+
+release_prerelease_for_tag() {
+  local file=$1 tag=$2 pub run_script snippet
+  [[ -f $file ]] || return 1
+  pub=$(yaml_job_block "$file" publish)
+  [[ -n $pub ]] || return 1
+  run_script=$(printf '%s\n' "$pub" | awk '
+    /^        run:[[:space:]]*\|$/ { in_run = 1; buf = ""; next }
+    in_run && /^          / { sub(/^          /, ""); buf = buf $0 "\n"; next }
+    in_run && /^$/ { buf = buf "\n"; next }
+    in_run {
+      if (buf ~ /gh release create/) { printf "%s", buf; found = 1; exit }
+      in_run = 0; buf = ""
+    }
+    END {
+      if (!found && in_run && buf ~ /gh release create/) { printf "%s", buf; found = 1 }
+      exit found ? 0 : 1
+    }
+  ') || return 1
+  printf '%s\n' "$run_script" | grep -q '"\${flags\[@\]}"' || return 1
+  snippet=$(printf '%s\n' "$run_script" | awk '
+    /^if / { in_if = 1; buf = $0 "\n"; next }
+    in_if {
+      buf = buf $0 "\n"
+      if ($0 == "fi") {
+        if (buf ~ /--prerelease/) { printf "%s", buf; found = 1; exit }
+        in_if = 0; buf = ""
+      }
+    }
+    END { exit found ? 0 : 1 }
+  ') || return 1
+  TAG="$tag" bash -euo pipefail -c '
+    flags=()
+    '"$snippet"'
+    for f in "${flags[@]}"; do
+      if [[ $f == --prerelease ]]; then
+        printf "yes\n"
+        exit 0
+      fi
+    done
+    printf "no\n"
+  '
+}
+
+release_gate_checks_tag_format() {
+  local file=$1 gate run_script tag
+  [[ -f $file ]] || return 1
+  gate=$(yaml_job_block "$file" gate)
+  [[ -n $gate ]] || return 1
+  printf '%s\n' "$gate" | grep -q 'TAG: \${{ github\.ref_name }}' || return 1
+  run_script=$(printf '%s\n' "$gate" | awk '
+    /^        run:[[:space:]]*\|$/ { in_run = 1; buf = ""; next }
+    in_run && /^          / { sub(/^          /, ""); buf = buf $0 "\n"; next }
+    in_run && /^$/ { buf = buf "\n"; next }
+    in_run {
+      if (buf ~ /pattern=/ && buf ~ /\$TAG/) { printf "%s", buf; found = 1; exit }
+      in_run = 0; buf = ""
+    }
+    END {
+      if (!found && in_run && buf ~ /pattern=/ && buf ~ /\$TAG/) { printf "%s", buf; found = 1 }
+      exit found ? 0 : 1
+    }
+  ') || return 1
+  for tag in v0.0.1 v0.1.0 v0.1.0-rc.1 v1.2.3; do
+    TAG="$tag" bash -c "$run_script" >/dev/null 2>&1 || return 1
+  done
+  for tag in 0.1.0 v0.1 v1.2.3+meta foo; do
+    if TAG="$tag" bash -c "$run_script" >/dev/null 2>&1; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+release_gate_checks_ci_run() {
+  local file=$1 gate run_script
+  [[ -f $file ]] || return 1
+  gate=$(yaml_job_block "$file" gate)
+  [[ -n $gate ]] || return 1
+  printf '%s\n' "$gate" | grep -q 'GH_TOKEN: \${{ github\.token }}' || return 1
+  printf '%s\n' "$gate" | grep -q 'REPO: \${{ github\.repository }}' || return 1
+  printf '%s\n' "$gate" | grep -q 'SHA: \${{ github\.sha }}' || return 1
+  run_script=$(printf '%s\n' "$gate" | awk '
+    /^        run:[[:space:]]*\|$/ { in_run = 1; buf = ""; next }
+    in_run && /^          / { sub(/^          /, ""); buf = buf $0 "\n"; next }
+    in_run && /^$/ { buf = buf "\n"; next }
+    in_run {
+      if (buf ~ /gh run list/) { printf "%s", buf; found = 1; exit }
+      in_run = 0; buf = ""
+    }
+    END {
+      if (!found && in_run && buf ~ /gh run list/) { printf "%s", buf; found = 1 }
+      exit found ? 0 : 1
+    }
+  ') || return 1
+  printf '%s\n' "$run_script" | grep -q -- '--repo "\$REPO"' || return 1
+  printf '%s\n' "$run_script" | grep -q -- '--workflow ci\.yml' || return 1
+  printf '%s\n' "$run_script" | grep -q -- '--commit "\$SHA"' || return 1
+  printf '%s\n' "$run_script" | grep -q -- '--event push' || return 1
+  printf '%s\n' "$run_script" | grep -q -- '--status success' || return 1
+  printf '%s\n' "$run_script" | grep -q 'passed < 1' || return 1
+  printf '%s\n' "$run_script" | grep -q 'exit 1' || return 1
+}
+
+release_gate_verifies_tag_signature() {
+  local file=$1 gate run_script
+  [[ -f $file ]] || return 1
+  gate=$(yaml_job_block "$file" gate)
+  [[ -n $gate ]] || return 1
+  printf '%s\n' "$gate" | grep -q 'TAG: \${{ github\.ref_name }}' || return 1
+  printf '%s\n' "$gate" | grep -q 'SHA: \${{ github\.sha }}' || return 1
+  run_script=$(printf '%s\n' "$gate" | awk '
+    /^        run:[[:space:]]*\|$/ { in_run = 1; buf = ""; next }
+    in_run && /^          / { sub(/^          /, ""); buf = buf $0 "\n"; next }
+    in_run && /^$/ { buf = buf "\n"; next }
+    in_run {
+      if (buf ~ /verify-tag/) { printf "%s", buf; found = 1; exit }
+      in_run = 0; buf = ""
+    }
+    END {
+      if (!found && in_run && buf ~ /verify-tag/) { printf "%s", buf; found = 1 }
+      exit found ? 0 : 1
+    }
+  ') || return 1
+  printf '%s\n' "$run_script" | grep -q 'git show "\$SHA:allowed_signers"' || return 1
+  printf '%s\n' "$run_script" | grep -q 'gpg\.ssh\.allowedSignersFile=' || return 1
+  printf '%s\n' "$run_script" | grep -q 'verify-tag.*"\$TAG"' || return 1
+  printf '%s\n' "$run_script" | grep -q 'exit 1' || return 1
+}
+
+check_release_prerelease_cases() {
+  local file=$1 tag out rc
+  for tag in v0.0.1 v0.0.42 v0.1.0-rc.1 v1.2.3-alpha; do
+    out=$(release_prerelease_for_tag "$file" "$tag")
+    rc=$?
+    if ((rc != 0)) || [[ $out != yes ]]; then
+      printf 'prerelease expected yes for %s (rc=%d out=%s)\n' \
+        "$tag" "$rc" "$out" >&2
+      return 1
+    fi
+  done
+  for tag in v0.1.0 v1.2.3; do
+    out=$(release_prerelease_for_tag "$file" "$tag")
+    rc=$?
+    if ((rc != 0)) || [[ $out != no ]]; then
+      printf 'prerelease expected no for %s (rc=%d out=%s)\n' \
+        "$tag" "$rc" "$out" >&2
+      return 1
+    fi
+  done
+  return 0
+}
+
+rel_tmp=$tmp/release
+mkdir -p "$rel_tmp" || exit 1
+
+release_triggers_on_v_tags "$release_workflow"
+check 'release workflow triggers only on pushed v* tags' "$?" '0'
+release_permissions_valid "$release_workflow"
+check 'release workflow keeps least-privilege permissions' "$?" '0'
+release_uses_pinned_by_sha "$release_workflow"
+check 'release workflow pins every action by full SHA' "$?" '0'
+release_publish_needs_gate "$release_workflow"
+check 'release publish job needs gate' "$?" '0'
+check_release_prerelease_cases "$release_workflow"
+check 'release workflow marks v0.0.* and - tags as prerelease' "$?" '0'
+release_gate_checks_tag_format "$release_workflow"
+check 'release gate job checks the tag format' "$?" '0'
+release_gate_checks_ci_run "$release_workflow"
+check 'release gate job requires a successful ci.yml push run' "$?" '0'
+release_gate_verifies_tag_signature "$release_workflow"
+check 'release gate job verifies the tag signature' "$?" '0'
+
+sed 's/tags: \["v\*"\]/tags: ["*"]/' "$release_workflow" \
+  > "$rel_tmp/bad-tag-glob.yml" || exit 1
+release_triggers_on_v_tags "$rel_tmp/bad-tag-glob.yml"
+check_failure 'release trigger check rejects non-v* tag pattern' "$?"
+
+sed '/^  push:$/a\    branches: [main]' "$release_workflow" \
+  > "$rel_tmp/trigger-branches.yml" || exit 1
+release_triggers_on_v_tags "$rel_tmp/trigger-branches.yml"
+check_failure 'release trigger check rejects branch pushes' "$?"
+
+sed '/^on:$/a\  workflow_dispatch:' "$release_workflow" \
+  > "$rel_tmp/trigger-dispatch.yml" || exit 1
+release_triggers_on_v_tags "$rel_tmp/trigger-dispatch.yml"
+check_failure 'release trigger check rejects workflow_dispatch' "$?"
+
+awk '
+  /^permissions:$/ { in_top = 1 }
+  in_top && /^  contents: read$/ { sub(/read/, "write"); in_top = 0 }
+  { print }
+' "$release_workflow" > "$rel_tmp/top-write.yml" || exit 1
+release_permissions_valid "$rel_tmp/top-write.yml"
+check_failure 'release permissions check rejects top-level contents: write' "$?"
+
+awk '
+  /^  gate:$/ { in_gate = 1 }
+  in_gate && /^  [A-Za-z0-9_-]+:/ && $0 !~ /^  gate:$/ { in_gate = 0 }
+  in_gate && /^      contents: read$/ { sub(/read/, "write") }
+  { print }
+' "$release_workflow" > "$rel_tmp/gate-write.yml" || exit 1
+release_permissions_valid "$rel_tmp/gate-write.yml"
+check_failure 'release permissions check rejects contents: write on gate' "$?"
+
+awk '
+  /^  publish:$/ { in_pub = 1 }
+  in_pub && /^  [A-Za-z0-9_-]+:/ && $0 !~ /^  publish:$/ { in_pub = 0 }
+  in_pub && /^      contents: write$/ { sub(/write/, "read") }
+  { print }
+' "$release_workflow" > "$rel_tmp/pub-read.yml" || exit 1
+release_permissions_valid "$rel_tmp/pub-read.yml"
+check_failure 'release permissions check rejects publish without write' "$?"
+
+awk '
+  /^permissions:$/ { skip = 1; next }
+  skip && /^  / { next }
+  skip { skip = 0 }
+  { print }
+' "$release_workflow" > "$rel_tmp/no-top-perms.yml" || exit 1
+release_permissions_valid "$rel_tmp/no-top-perms.yml"
+check_failure 'release permissions check rejects missing top-level perms' "$?"
+
+sed 's|actions/checkout@[0-9a-f]\{40\}|actions/checkout@v7.0.1|' \
+  "$release_workflow" > "$rel_tmp/uses-tag.yml" || exit 1
+release_uses_pinned_by_sha "$rel_tmp/uses-tag.yml"
+check_failure 'release SHA check rejects an action pinned by tag' "$?"
+
+sed 's|actions/setup-go@[0-9a-f]\{40\}|actions/setup-go@d8cbb8045d7f|' \
+  "$release_workflow" > "$rel_tmp/uses-short.yml" || exit 1
+release_uses_pinned_by_sha "$rel_tmp/uses-short.yml"
+check_failure 'release SHA check rejects an action pinned by short SHA' "$?"
+
+grep -v '^    needs: gate$' "$release_workflow" \
+  > "$rel_tmp/publish-no-needs.yml" || exit 1
+release_publish_needs_gate "$rel_tmp/publish-no-needs.yml"
+check_failure 'release needs check rejects publish without needs' "$?"
+
+sed 's/^    needs: gate$/    needs: other/' "$release_workflow" \
+  > "$rel_tmp/publish-wrong-needs.yml" || exit 1
+release_publish_needs_gate "$rel_tmp/publish-wrong-needs.yml"
+check_failure 'release needs check rejects publish needing wrong job' "$?"
+
+sed 's/\$TAG == v0\.0\.\* || //' "$release_workflow" \
+  > "$rel_tmp/pre-no-v00.yml" || exit 1
+check_release_prerelease_cases "$rel_tmp/pre-no-v00.yml" 2>/dev/null
+check_failure 'release prerelease check rejects dropping v0.0.*' "$?"
+
+sed 's/v0\.0\.\*/v0.*/' "$release_workflow" \
+  > "$rel_tmp/pre-too-broad.yml" || exit 1
+check_release_prerelease_cases "$rel_tmp/pre-too-broad.yml" 2>/dev/null
+check_failure 'release prerelease check rejects marking v0.1.0 prerelease' "$?"
+
+sed 's/ || \$TAG == \*-\*//' "$release_workflow" \
+  > "$rel_tmp/pre-no-dash.yml" || exit 1
+check_release_prerelease_cases "$rel_tmp/pre-no-dash.yml" 2>/dev/null
+check_failure 'release prerelease check rejects dropping hyphen prerelease' "$?"
+
+sed 's/"\${flags\[@\]}" //' "$release_workflow" \
+  > "$rel_tmp/pre-unused-flags.yml" || exit 1
+check_release_prerelease_cases "$rel_tmp/pre-unused-flags.yml" 2>/dev/null
+check_failure 'release prerelease check rejects unused flags array' "$?"
+
+grep -v 'pattern=' "$release_workflow" \
+  > "$rel_tmp/gate-no-pattern.yml" || exit 1
+release_gate_checks_tag_format "$rel_tmp/gate-no-pattern.yml"
+check_failure 'release gate tag check rejects missing pattern' "$?"
+
+sed 's/--workflow ci\.yml//' "$release_workflow" \
+  > "$rel_tmp/gate-no-ci-wf.yml" || exit 1
+release_gate_checks_ci_run "$rel_tmp/gate-no-ci-wf.yml"
+check_failure 'release gate CI check rejects missing --workflow ci.yml' "$?"
+
+sed 's/--event push//' "$release_workflow" \
+  > "$rel_tmp/gate-no-event-push.yml" || exit 1
+release_gate_checks_ci_run "$rel_tmp/gate-no-event-push.yml"
+check_failure 'release gate CI check rejects missing --event push' "$?"
+
+sed 's/verify-tag/verify-commit/' "$release_workflow" \
+  > "$rel_tmp/gate-no-verify-tag.yml" || exit 1
+release_gate_verifies_tag_signature "$rel_tmp/gate-no-verify-tag.yml"
+check_failure 'release gate signature check rejects missing verify-tag' "$?"
+
+sed 's/"\$SHA:allowed_signers"/allowed_signers/' "$release_workflow" \
+  > "$rel_tmp/gate-wt-signers.yml" || exit 1
+release_gate_verifies_tag_signature "$rel_tmp/gate-wt-signers.yml"
+check_failure 'release gate signature check rejects working-tree signers' "$?"
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
