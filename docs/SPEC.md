@@ -134,10 +134,11 @@ check.
 ### R-008 — Versions manifest
 
 - **Requirement:** `versions.toml` is the only source of language and tool
-  versions. Downloadable tools carry one sha256 per supported platform: Linux
-  on x86_64.
+  versions. Downloadable tools carry the sha256 values that R-028 requires
+  per supported platform: Linux on x86_64.
 - **Acceptance:** Given the manifest, then no version literal exists elsewhere
-  in the packs, and every downloadable tool has a sha256 for Linux x86_64.
+  in the packs, and every downloadable tool has a binary sha256 for Linux
+  x86_64.
 
 ### R-009 — Manifest bump gate
 
@@ -410,8 +411,8 @@ plinth generates: those have no architecture imposed by plinth.
   file operations). Invariants: building a `Plan` has no side effects; writes
   happen only through the file-system port; output is rendered into a
   temporary directory and moved into place at the end.
-- **Data model.** `pack.toml` and `.plinth/lock.toml` are exact;
-  `versions.toml` remains a sketch.
+- **Data model.** `pack.toml`, `versions.toml` and `.plinth/lock.toml` are
+  exact.
   - `pack.toml` (all keys strict: an unknown key is an error; paths are relative
     to the `files/` tree of the pack):
     - `id` (string, required): the name of the pack.
@@ -439,8 +440,28 @@ plinth generates: those have no architecture imposed by plinth.
       supplied by the caller, and the issue that wires embedded and override
       packs decides its source), post-generation notes (rejected by the strict
       decode until a later issue adds the key) and path globs.
-  - `versions.toml`: tool and language versions, sha256 per platform for
-    downloadable tools, manifest version.
+  - `versions.toml` (all keys strict: an unknown key is an error):
+    - `version` (string, required): version of the manifest.
+    - `[languages]` (table, optional): language name to version string.
+    - `[tools.<name>]` (table, optional): downloadable tool entry.
+      - `version` (string, required): version of the tool.
+      - `[tools.<name>.sha256]` (table, required): platform to lowercase
+        64-character hexadecimal SHA-256 digest of the installed binary, one
+        per supported platform, matching `.devsecops/tools.lock`.
+      - `[tools.<name>.archive]` (table, optional): platform to lowercase
+        64-character hexadecimal SHA-256 digest of the downloaded release
+        archive, with the same supported platform set and format.
+    - Formats: language and tool names use the `pack.toml` name format.
+      `version` values must be non-empty (not blank whitespace). The
+      supported platform key is `x86_64-unknown-linux-gnu` (Linux on
+      x86_64), matching `.devsecops/tools.lock`. Every supported platform
+      must appear in each tool's `[tools.<name>.sha256]` table, and
+      unsupported platform keys are rejected in both tables.
+    - Out of the schema for now: `source`, `build` and `module` (the
+      `tools.lock` generation issue adds them and enforces R-028's two-hash
+      rule for tools with a release archive).
+    - Pack check: pack files must not contain literal `major.minor.patch`
+      version numbers; versions come from `versions.toml` only.
   - `.plinth/lock.toml` (all keys strict: an unknown key is an error; one
     `[[file]]` entry per written file, directories are not listed):
     - `tool_version` (string, required): version of plinth that wrote the lock.
@@ -648,3 +669,9 @@ moves to the next release.
 - 2026-12-31: section 4 pins the exact `.plinth/lock.toml` schema (issue #23,
   ER-001). `pack.toml` has no `version` key; callers supply pack versions and
   the issue that wires embedded and override packs decides their source.
+- 2026-12-31: R-008 and section 4 pin the exact `versions.toml` schema (issue
+  #24, ER-001). Downloadable tools carry the sha256 values that R-028
+  requires per supported platform (`x86_64-unknown-linux-gnu`): a required
+  installed-binary `[tools.<name>.sha256]` table and an optional release
+  archive `[tools.<name>.archive]` table. `source`, `build` and `module` stay
+  out of the schema for now, and pack files reject version literals.

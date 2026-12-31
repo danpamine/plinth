@@ -1,0 +1,13 @@
+version = "0.1.0"
+
+[languages]
+go = "1.27.5"
+
+[tools.rumdl]
+version = "0.3.10"
+
+[tools.rumdl.archive]
+x86_64-unknown-linux-gnu = "21d03418add1dee37337fab0efd956db6797454c28626978d104219b946616fd"
+
+[tools.rumdl.sha256]
+x86_64-unknown-linux-gnu = "e78d9d4c761b5c724c6cb94b0249bccedfa4c6edaf3abb8bbc9abb12041e8e91"
