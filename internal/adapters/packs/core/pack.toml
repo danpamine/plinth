@@ -22,5 +22,6 @@ empty_dirs = ["infra"]
 ".agents/agents/spec-architect.md" = "protected"
 ".agents/agents/architecture-auditor.md" = "protected"
 ".agents/agents/tdd-test-engineer.md" = "protected"
+".devsecops/steps/specs-structure.sh" = "protected"
 "specs/_template/spec.md" = "protected"
 "specs/README.md" = "owned"

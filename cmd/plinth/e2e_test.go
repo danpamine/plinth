@@ -104,8 +104,11 @@ func TestEndToEndNewCommand(t *testing.T) {
 				protectedCount++
 			}
 		}
-		if protectedCount != 14 {
-			t.Fatalf("protected file count = %d, want 14", protectedCount)
+		if protectedCount != 15 {
+			t.Fatalf("protected file count = %d, want 15", protectedCount)
+		}
+		if classesByPath[".devsecops/steps/specs-structure.sh"] != "protected" {
+			t.Fatalf(".devsecops/steps/specs-structure.sh class = %q, want protected", classesByPath[".devsecops/steps/specs-structure.sh"])
 		}
 		if classesByPath["specs/_template/spec.md"] != "protected" {
 			t.Fatalf("specs/_template/spec.md class = %q, want protected", classesByPath["specs/_template/spec.md"])
@@ -135,6 +138,20 @@ func TestEndToEndNewCommand(t *testing.T) {
 			t.Fatalf("agents-parity passed with deleted role file:\n%s", string(brokenOut))
 		}
 		verifySpecsLayout(t, target, work)
+	})
+
+	t.Run("core project with owner passes agents-parity", func(t *testing.T) {
+		work := t.TempDir()
+		out, err := runBinary(work, defaultBin, "new", "demo", "--owner", "danpamine").CombinedOutput()
+		if err != nil {
+			t.Fatalf("plinth new demo --owner danpamine failed: %v\n%s", err, string(out))
+		}
+		target := filepath.Join(work, "demo")
+		parityScript := filepath.Join(target, "tests", "agents-parity.test.sh")
+		parityOut, parityErr := runBinary(target, "/bin/sh", parityScript).CombinedOutput()
+		if parityErr != nil {
+			t.Fatalf("agents-parity failed on project with --owner: %v\n%s", parityErr, string(parityOut))
+		}
 	})
 
 	t.Run("supports packs-dir, api, web, signer-key, owner, and link-time version", func(t *testing.T) {
