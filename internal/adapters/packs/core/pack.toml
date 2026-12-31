@@ -2,8 +2,11 @@ id = "core"
 kind = "core"
 placeholders = ["project_name"]
 default_class = "managed"
-executable = ["tests/agents-parity.test.sh"]
-empty_dirs = ["infra", "specs"]
+executable = [
+  ".devsecops/steps/specs-structure.sh",
+  "tests/agents-parity.test.sh",
+]
+empty_dirs = ["infra"]
 
 [files]
 "AGENTS.md" = "protected"
@@ -19,3 +22,5 @@ empty_dirs = ["infra", "specs"]
 ".agents/agents/spec-architect.md" = "protected"
 ".agents/agents/architecture-auditor.md" = "protected"
 ".agents/agents/tdd-test-engineer.md" = "protected"
+"specs/_template/spec.md" = "protected"
+"specs/README.md" = "owned"
