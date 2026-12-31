@@ -50,6 +50,18 @@ macOS support. plinth is and stays a command-line tool for Linux.
 microservices and multi-repo layouts; deploy and hosting; creating the GitHub
 repository (the owner runs `gh repo create`); managing signing keys.
 
+**Threat model of the pipeline.** The pipeline (R-010, R-012) catches mistakes
+and carelessness of cooperative agents and of the owner. Code of the tree that
+is written to deceive the pipeline is out of scope, such as test code that
+forges results, rewrites a protected file or the list of changed paths. The
+review of the owner and the commit signed by the owner are the controls against
+deceptive code.
+
+When a review rates a finding against the pipeline, it is high only when the
+pipeline fails or passes wrongly without bad faith. A finding that needs code
+written to attack the pipeline is rated low and is recorded in the review, with
+no follow-up issue.
+
 ## 3. Requirements
 
 Each requirement has an acceptance criterion that a test or a command can
@@ -586,3 +598,5 @@ moves to the next release.
   input-based skipping with `guard` and `secrets` always running, separate from
   the staged-file rule that `pre-push` and `ci` never apply. R-028 now pins a
   tool built from its module by its binary sha256 alone (ADR-008).
+- 2026-12-31: section 2 adds the threat model of the pipeline and how reviews
+  rate findings against it (ER-001).
