@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,7 +85,7 @@ func TestRunHelpAndErrors(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("Run() = %d, stderr=%s", code, stderr.String())
 		}
-		data, err := os.ReadFile(filepath.Join(dir, "demo", ".plinth", "lock.toml"))
+		data, err := fs.ReadFile(os.DirFS(dir), "demo/.plinth/lock.toml")
 		if err != nil {
 			t.Fatalf("read lock.toml: %v", err)
 		}
@@ -134,7 +135,7 @@ func TestRunHelpAndErrors(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("Run(full) = %d, stderr=%s", code, err3.String())
 		}
-		gotSigner, err := os.ReadFile(filepath.Join(dir, "full", "s.txt"))
+		gotSigner, err := fs.ReadFile(os.DirFS(dir), "full/s.txt")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -3,6 +3,7 @@ package adapters
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -42,7 +43,11 @@ func (f unreadableFileFS) Open(name string) (fs.File, error) {
 	if name == f.failFor {
 		return nil, f.err
 	}
-	return f.inner.Open(name)
+	file, err := f.inner.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("open %q: %w", name, err)
+	}
+	return file, nil
 }
 
 func TestEmbeddedPacksMatchDiskAndForbidGoFiles(t *testing.T) {
@@ -57,15 +62,15 @@ func TestEmbeddedPacksMatchDiskAndForbidGoFiles(t *testing.T) {
 		}
 		rel, err := filepath.Rel(diskRoot, path)
 		if err != nil {
-			return err
+			return fmt.Errorf("rel %q: %w", path, err)
 		}
 		rel = filepath.ToSlash(rel)
 		if entry.Name() == "go.mod" || filepath.Ext(entry.Name()) == ".go" {
 			t.Errorf("embedded pack contains forbidden Go file: %s", rel)
 		}
-		data, err := os.ReadFile(path)
+		data, err := fs.ReadFile(os.DirFS(diskRoot), rel)
 		if err != nil {
-			return err
+			return fmt.Errorf("read %q: %w", rel, err)
 		}
 		diskFiles[rel] = data
 		return nil
@@ -88,7 +93,7 @@ func TestEmbeddedPacksMatchDiskAndForbidGoFiles(t *testing.T) {
 		}
 		data, err := fs.ReadFile(embedded, path)
 		if err != nil {
-			return err
+			return fmt.Errorf("read embedded %q: %w", path, err)
 		}
 		embeddedFiles[path] = data
 		return nil

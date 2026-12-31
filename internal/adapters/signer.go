@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"plinth/internal/app"
@@ -15,8 +16,20 @@ const maxSignerKeyBytes = 16 * 1024
 
 func ReadSignerKey(path string) (string, error) {
 	return readSignerKeyWith(func(name string) (io.ReadCloser, error) {
-		return os.Open(name)
+		return openSignerKey(filepath.Abs, name)
 	}, path)
+}
+
+func openSignerKey(absFn func(string) (string, error), name string) (io.ReadCloser, error) {
+	abs, err := absFn(name)
+	if err != nil {
+		return nil, fmt.Errorf("resolve signer key %q: %w", name, err)
+	}
+	file, err := os.OpenInRoot(filepath.Dir(abs), filepath.Base(abs))
+	if err != nil {
+		return nil, fmt.Errorf("open signer key %q: %w", name, err)
+	}
+	return file, nil
 }
 
 func readSignerKeyWith(open func(string) (io.ReadCloser, error), path string) (string, error) {

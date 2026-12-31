@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,41 +18,54 @@ import (
 	"plinth/internal/adapters"
 )
 
-func buildPlinthBinary(t *testing.T, ldflags string) string {
+func buildPlinthBinary(t *testing.T, withVersion bool) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "plinth")
-	args := []string{"build", "-o", bin}
-	if ldflags != "" {
-		args = append(args, "-ldflags", ldflags)
+	binDir := t.TempDir()
+	var cmd *exec.Cmd
+	if withVersion {
+		cmd = exec.CommandContext(context.Background(), "go", "install", "-ldflags", "-X main.version=1.2.3", ".")
+	} else {
+		cmd = exec.CommandContext(context.Background(), "go", "install", ".")
 	}
-	args = append(args, ".")
-	cmd := exec.CommandContext(context.Background(), "go", args...)
+	cmd.Env = append(os.Environ(), "GOBIN="+binDir)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("go build failed: %v\n%s", err, string(out))
+		t.Fatalf("go install failed: %v\n%s", err, string(out))
 	}
-	return bin
+	return filepath.Join(binDir, "plinth")
 }
 
-func sha256Hex(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+func runBinary(workDir, bin string, args ...string) *exec.Cmd {
+	cmd := &exec.Cmd{
+		Path: bin,
+		Args: append([]string{bin}, args...),
+		Dir:  workDir,
 	}
-	sum := sha256.Sum256(data)
+	return cmd
+}
+
+func readFileInDir(t *testing.T, root, rel string) []byte {
+	t.Helper()
+	data, err := fs.ReadFile(os.DirFS(root), rel)
+	if err != nil {
+		t.Fatalf("read %s: %v", rel, err)
+	}
+	return data
+}
+
+func sha256Hex(t *testing.T, root, rel string) string {
+	t.Helper()
+	sum := sha256.Sum256(readFileInDir(t, root, rel))
 	return hex.EncodeToString(sum[:])
 }
 
 func TestEndToEndNewCommand(t *testing.T) {
-	defaultBin := buildPlinthBinary(t, "")
-	versionedBin := buildPlinthBinary(t, "-X main.version=1.2.3")
+	defaultBin := buildPlinthBinary(t, false)
+	versionedBin := buildPlinthBinary(t, true)
 
 	t.Run("creates core project with default dev version", func(t *testing.T) {
 		work := t.TempDir()
-		cmd := exec.CommandContext(context.Background(), defaultBin, "new", "demo")
-		cmd.Dir = work
-		out, err := cmd.CombinedOutput()
+		out, err := runBinary(work, defaultBin, "new", "demo").CombinedOutput()
 		if err != nil {
 			t.Fatalf("plinth new demo failed: %v\n%s", err, string(out))
 		}
@@ -62,18 +76,11 @@ func TestEndToEndNewCommand(t *testing.T) {
 				t.Fatalf("expected dir %s: %v", dir, statErr)
 			}
 		}
-		readme, err := os.ReadFile(filepath.Join(target, "README.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		readme := readFileInDir(t, target, "README.md")
 		if string(readme) != "# demo\n" {
 			t.Fatalf("README.md = %q, want %q", string(readme), "# demo\n")
 		}
-		lockBytes, err := os.ReadFile(filepath.Join(target, ".plinth", "lock.toml"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		lock, err := adapters.DecodeLock(lockBytes)
+		lock, err := adapters.DecodeLock(readFileInDir(t, target, ".plinth/lock.toml"))
 		if err != nil {
 			t.Fatalf("DecodeLock: %v", err)
 		}
@@ -86,7 +93,7 @@ func TestEndToEndNewCommand(t *testing.T) {
 		if len(lock.Files) != 1 || lock.Files[0].Path != "README.md" {
 			t.Fatalf("Files = %+v, want [README.md]", lock.Files)
 		}
-		if lock.Files[0].SHA256 != sha256Hex(t, filepath.Join(target, "README.md")) {
+		if lock.Files[0].SHA256 != sha256Hex(t, target, "README.md") {
 			t.Fatalf("lock hash mismatch for README.md")
 		}
 	})
@@ -137,49 +144,34 @@ func TestEndToEndNewCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		cmd := exec.CommandContext(context.Background(), versionedBin,
+		out, err := runBinary(work, versionedBin,
 			"new", "my-app",
 			"--packs-dir", packsDir,
 			"--api", "api-go",
 			"--web", "web-ts",
 			"--signer-key", pubKey,
 			"--owner", "danpamine",
-		)
-		cmd.Dir = work
-		out, err := cmd.CombinedOutput()
+		).CombinedOutput()
 		if err != nil {
 			t.Fatalf("plinth new my-app failed: %v\n%s", err, string(out))
 		}
 
 		target := filepath.Join(work, "my-app")
-		gotMeta, err := os.ReadFile(filepath.Join(target, "meta.txt"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		gotMeta := readFileInDir(t, target, "meta.txt")
 		if string(gotMeta) != "p=my-app r=myapp\n" {
 			t.Fatalf("meta.txt = %q, want %q", string(gotMeta), "p=my-app r=myapp\n")
 		}
-		gotSigners, err := os.ReadFile(filepath.Join(target, "allowed_signers"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		gotSigners := readFileInDir(t, target, "allowed_signers")
 		if string(gotSigners) != "owner@example.test ssh-ed25519 AAAATestKey\n" {
 			t.Fatalf("allowed_signers = %q", string(gotSigners))
 		}
-		gotOwners, err := os.ReadFile(filepath.Join(target, ".github", "CODEOWNERS"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		gotOwners := readFileInDir(t, target, ".github/CODEOWNERS")
 		wantOwners := "/AGENTS.md @danpamine\n/allowed_signers @danpamine\n"
 		if string(gotOwners) != wantOwners {
 			t.Fatalf("CODEOWNERS = %q, want %q", string(gotOwners), wantOwners)
 		}
 
-		lockBytes, err := os.ReadFile(filepath.Join(target, ".plinth", "lock.toml"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		lock, err := adapters.DecodeLock(lockBytes)
+		lock, err := adapters.DecodeLock(readFileInDir(t, target, ".plinth/lock.toml"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -195,15 +187,13 @@ func TestEndToEndNewCommand(t *testing.T) {
 			t.Fatalf("packs = %v, want %v", gotPacks, wantPacks)
 		}
 		for _, f := range lock.Files {
-			if got := sha256Hex(t, filepath.Join(target, f.Path)); f.SHA256 != got {
+			if got := sha256Hex(t, target, f.Path); f.SHA256 != got {
 				t.Errorf("hash mismatch for %s: lock=%s disk=%s", f.Path, f.SHA256, got)
 			}
 		}
 
-		bad := exec.CommandContext(context.Background(), versionedBin,
-			"new", "other", "--packs-dir", packsDir, "--api", "nope")
-		bad.Dir = work
-		badOut, badErr := bad.CombinedOutput()
+		badOut, badErr := runBinary(work, versionedBin,
+			"new", "other", "--packs-dir", packsDir, "--api", "nope").CombinedOutput()
 		if badErr == nil {
 			t.Fatal("expected failure for unknown --api pack")
 		}
@@ -230,8 +220,7 @@ func TestEndToEndNewCommand(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		cmd := exec.CommandContext(context.Background(), defaultBin, "new", "slow", "--packs-dir", packsDir)
-		cmd.Dir = work
+		cmd := runBinary(work, defaultBin, "new", "slow", "--packs-dir", packsDir)
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}

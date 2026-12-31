@@ -111,6 +111,9 @@ func TestReadSignerKey(t *testing.T) {
 		if !errors.Is(err, sentinel) {
 			t.Fatalf("expected wrapped sentinel from close, got %v", err)
 		}
+		if _, err := openSignerKey(func(string) (string, error) { return "", sentinel }, "key.pub"); !errors.Is(err, sentinel) {
+			t.Fatalf("expected wrapped sentinel from abs, got %v", err)
+		}
 	})
 
 	t.Run("rejects missing file and directory", func(t *testing.T) {

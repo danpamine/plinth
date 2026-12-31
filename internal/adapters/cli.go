@@ -151,11 +151,11 @@ func parseNewArgs(args []string, helpOut io.Writer) (newCommandOptions, bool, er
 
 func runNewWithDeps(opts newCommandOptions, version string, deps cliDeps) error {
 	if err := app.ValidateProjectName(opts.name); err != nil {
-		return err
+		return fmt.Errorf("new: %w", err)
 	}
 	if opts.owner != "" {
 		if err := app.ValidateOwnerLogin(opts.owner); err != nil {
-			return err
+			return fmt.Errorf("new: %w", err)
 		}
 	}
 	signer := ""
@@ -183,7 +183,7 @@ func runNewWithDeps(opts newCommandOptions, version string, deps cliDeps) error 
 		Placeholders: app.BuildPlaceholders(opts.name, signer),
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("new: %w", err)
 	}
 	finalPlan, err := attachLockFile(plan, opts, version, manifest.Version, deps.encodeLock)
 	if err != nil {
@@ -218,13 +218,13 @@ func attachLockFile(plan app.Plan, opts newCommandOptions, version, manifestVers
 		Packs:           packs,
 	}, plan)
 	if err != nil {
-		return app.Plan{}, err
+		return app.Plan{}, fmt.Errorf("build lock: %w", err)
 	}
 	var buf bytes.Buffer
 	if err := encode(&buf, lock); err != nil {
 		return app.Plan{}, err
 	}
-	return app.AppendFileOp(plan, app.FileOp{
+	updated, err := app.AppendFileOp(plan, app.FileOp{
 		Kind:    app.OpWriteFile,
 		Path:    lockFilePath,
 		Class:   app.ClassManaged,
@@ -232,6 +232,10 @@ func attachLockFile(plan app.Plan, opts newCommandOptions, version, manifestVers
 		Content: buf.Bytes(),
 		PackID:  app.CorePackID,
 	})
+	if err != nil {
+		return app.Plan{}, fmt.Errorf("attach lock file: %w", err)
+	}
+	return updated, nil
 }
 
 func printRootUsage(out io.Writer) {
