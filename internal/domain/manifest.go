@@ -14,6 +14,7 @@ var versionLiteralPattern = regexp.MustCompile(`\bv?[0-9]+\.[0-9]+\.[0-9]+(?:[-+
 
 type ToolEntry struct {
 	Version string
+	Archive map[string]string
 	SHA256  map[string]string
 }
 
@@ -78,6 +79,15 @@ func (m Manifest) ToolSHA256(name, platform string) (string, bool) {
 	return sum, ok
 }
 
+func (m Manifest) ToolArchiveSHA256(name, platform string) (string, bool) {
+	entry, ok := m.Tools[name]
+	if !ok {
+		return "", false
+	}
+	sum, ok := entry.Archive[platform]
+	return sum, ok
+}
+
 func CheckPackVersionLiterals(files []PackFile) error {
 	for _, file := range files {
 		for index, line := range strings.Split(string(file.Content), "\n") {
@@ -134,35 +144,53 @@ func validateToolEntry(name string, entry ToolEntry) (ToolEntry, error) {
 		return ToolEntry{}, &ValidationError{Field: "tools." + name + ".version", Reason: "is required"}
 	}
 	supported := SupportedPlatforms()
-	for _, platform := range supported {
-		if _, ok := entry.SHA256[platform]; !ok {
-			return ToolEntry{}, &ValidationError{
-				Field:  "tools." + name + ".sha256." + platform,
-				Reason: "is required",
+	archive, err := validatePlatformHashes("tools."+name+".archive", entry.Archive, supported, false)
+	if err != nil {
+		return ToolEntry{}, err
+	}
+	hashes, err := validatePlatformHashes("tools."+name+".sha256", entry.SHA256, supported, true)
+	if err != nil {
+		return ToolEntry{}, err
+	}
+	return ToolEntry{
+		Version: entry.Version,
+		Archive: archive,
+		SHA256:  hashes,
+	}, nil
+}
+
+func validatePlatformHashes(field string, raw map[string]string, supported []string, required bool) (map[string]string, error) {
+	if len(raw) == 0 && !required {
+		return nil, nil
+	}
+	if required {
+		for _, platform := range supported {
+			if _, ok := raw[platform]; !ok {
+				return nil, &ValidationError{
+					Field:  field + "." + platform,
+					Reason: "is required",
+				}
 			}
 		}
 	}
-	hashes := make(map[string]string, len(entry.SHA256))
-	for _, platform := range slices.Sorted(maps.Keys(entry.SHA256)) {
+	hashes := make(map[string]string, len(raw))
+	for _, platform := range slices.Sorted(maps.Keys(raw)) {
 		if !slices.Contains(supported, platform) {
-			return ToolEntry{}, &ValidationError{
-				Field:  "tools." + name + ".sha256",
+			return nil, &ValidationError{
+				Field:  field,
 				Value:  platform,
 				Reason: "is not a supported platform",
 			}
 		}
-		digest := entry.SHA256[platform]
+		digest := raw[platform]
 		if !sha256HexPattern.MatchString(digest) {
-			return ToolEntry{}, &ValidationError{
-				Field:  "tools." + name + ".sha256." + platform,
+			return nil, &ValidationError{
+				Field:  field + "." + platform,
 				Value:  digest,
 				Reason: "is not a valid lowercase sha256 hex digest",
 			}
 		}
 		hashes[platform] = digest
 	}
-	return ToolEntry{
-		Version: entry.Version,
-		SHA256:  hashes,
-	}, nil
+	return hashes, nil
 }

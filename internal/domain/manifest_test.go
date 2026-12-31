@@ -21,6 +21,9 @@ func validManifest() domain.Manifest {
 		Tools: map[string]domain.ToolEntry{
 			"rumdl": {
 				Version: "0.3.10",
+				Archive: map[string]string{
+					domain.PlatformLinuxX8664: validToolSHA256('c'),
+				},
 				SHA256: map[string]string{
 					domain.PlatformLinuxX8664: validToolSHA256('a'),
 				},
@@ -51,6 +54,9 @@ func TestNewManifestReadsVersionsFromManifestOnly(t *testing.T) {
 	input.Languages["go"] = "9.9.9"
 	input.Tools["rumdl"] = domain.ToolEntry{
 		Version: "9.9.9",
+		Archive: map[string]string{
+			domain.PlatformLinuxX8664: validToolSHA256('d'),
+		},
 		SHA256: map[string]string{
 			domain.PlatformLinuxX8664: validToolSHA256('b'),
 		},
@@ -81,6 +87,37 @@ func TestNewManifestReadsVersionsFromManifestOnly(t *testing.T) {
 	}
 	if _, ok := manifest.ToolSHA256("rumdl", "unsupported-platform"); ok {
 		t.Fatal("ToolSHA256(unsupported-platform) unexpectedly found")
+	}
+
+	archiveSum, ok := manifest.ToolArchiveSHA256("rumdl", domain.PlatformLinuxX8664)
+	if !ok || archiveSum != validToolSHA256('c') {
+		t.Fatalf("ToolArchiveSHA256(rumdl) = (%q, %v), want (%q, true)", archiveSum, ok, validToolSHA256('c'))
+	}
+	if _, ok := manifest.ToolArchiveSHA256("unknown", domain.PlatformLinuxX8664); ok {
+		t.Fatal("ToolArchiveSHA256(unknown) unexpectedly found")
+	}
+	if _, ok := manifest.ToolArchiveSHA256("rumdl", "unsupported-platform"); ok {
+		t.Fatal("ToolArchiveSHA256(unsupported-platform) unexpectedly found")
+	}
+}
+
+func TestNewManifestAcceptsToolWithoutArchive(t *testing.T) {
+	manifest, err := domain.NewManifest(domain.Manifest{
+		Version: "0.1.0",
+		Tools: map[string]domain.ToolEntry{
+			"govulncheck": {
+				Version: "1.11.0",
+				SHA256: map[string]string{
+					domain.PlatformLinuxX8664: validToolSHA256('a'),
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewManifest() unexpected error: %v", err)
+	}
+	if _, ok := manifest.ToolArchiveSHA256("govulncheck", domain.PlatformLinuxX8664); ok {
+		t.Fatal("ToolArchiveSHA256(govulncheck) unexpectedly found")
 	}
 }
 
@@ -232,6 +269,63 @@ func TestNewManifestValidationErrors(t *testing.T) {
 			},
 			"tools.rumdl.sha256." + domain.PlatformLinuxX8664,
 			strings.Repeat("A", 64),
+		},
+		{
+			"unsupported platform in archive table",
+			domain.Manifest{
+				Version: "0.1.0",
+				Tools: map[string]domain.ToolEntry{
+					"rumdl": {
+						Version: "0.3.10",
+						Archive: map[string]string{
+							"darwin-arm64": validToolSHA256('b'),
+						},
+						SHA256: map[string]string{
+							domain.PlatformLinuxX8664: validToolSHA256('a'),
+						},
+					},
+				},
+			},
+			"tools.rumdl.archive",
+			"darwin-arm64",
+		},
+		{
+			"invalid archive sha256 digest",
+			domain.Manifest{
+				Version: "0.1.0",
+				Tools: map[string]domain.ToolEntry{
+					"rumdl": {
+						Version: "0.3.10",
+						Archive: map[string]string{
+							domain.PlatformLinuxX8664: "NOT-A-HASH",
+						},
+						SHA256: map[string]string{
+							domain.PlatformLinuxX8664: validToolSHA256('a'),
+						},
+					},
+				},
+			},
+			"tools.rumdl.archive." + domain.PlatformLinuxX8664,
+			"NOT-A-HASH",
+		},
+		{
+			"uppercase archive sha256 digest",
+			domain.Manifest{
+				Version: "0.1.0",
+				Tools: map[string]domain.ToolEntry{
+					"rumdl": {
+						Version: "0.3.10",
+						Archive: map[string]string{
+							domain.PlatformLinuxX8664: strings.Repeat("B", 64),
+						},
+						SHA256: map[string]string{
+							domain.PlatformLinuxX8664: validToolSHA256('a'),
+						},
+					},
+				},
+			},
+			"tools.rumdl.archive." + domain.PlatformLinuxX8664,
+			strings.Repeat("B", 64),
 		},
 	}
 
