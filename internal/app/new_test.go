@@ -343,3 +343,82 @@ func TestNewHandlesPackSourceErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestNewRendersPlaceholdersInNamesAndContents(t *testing.T) {
+	corePack, err := app.NewPack(app.PackSpec{
+		ID:           "core",
+		Kind:         "core",
+		Placeholders: []string{"project_name", "root_package", "signer"},
+		DefaultClass: "managed",
+		Files: map[string]string{
+			"allowed_signers": "protected",
+		},
+		Executable: []string{"scripts/run.sh.tmpl"},
+	})
+	if err != nil {
+		t.Fatalf("NewPack() unexpected error: %v", err)
+	}
+	core := app.PackInput{
+		Pack: corePack,
+		Files: []app.PackFile{
+			{Path: "allowed_signers", Content: []byte("<% .signer %>\n")},
+			{Path: "apps/@@project_name@@/go.mod.tmpl", Content: []byte("module <% .root_package %>\n")},
+			{Path: "scripts/run.sh.tmpl", Content: []byte("#!/usr/bin/env bash\necho <% .project_name %>\n")},
+		},
+	}
+	sources := newFakePackSource(core)
+	fileSystem := &fakeFileSystem{empty: true}
+	opts := app.NewOptions{
+		Name: "demo",
+		Placeholders: map[string]any{
+			"project_name": "demo",
+			"root_package": "example.com/demo",
+			"signer":       "danpamine",
+		},
+	}
+
+	plan, err := app.New(sources, fileSystem, opts)
+	if err != nil {
+		t.Fatalf("New() unexpected error: %v", err)
+	}
+	wantPaths := []string{"allowed_signers", "apps/demo/go.mod", "scripts/run.sh"}
+	if got := planPaths(plan); !slices.Equal(got, wantPaths) {
+		t.Fatalf("plan paths = %v, want %v", got, wantPaths)
+	}
+	for _, op := range plan.Ops {
+		if strings.Contains(op.Path, "@@") {
+			t.Fatalf("path %q contains unrendered @@", op.Path)
+		}
+		if strings.Contains(string(op.Content), "<%") {
+			t.Fatalf("file %q contains unrendered <%%", op.Path)
+		}
+	}
+	if plan.Ops[2].Mode != app.ModeExecutable {
+		t.Fatalf("script mode = %o, want %o", plan.Ops[2].Mode, app.ModeExecutable)
+	}
+
+	t.Run("fails on unknown placeholder in content", func(t *testing.T) {
+		badCore := mustPackInput(t, "core", "core", "managed", nil,
+			app.PackFile{Path: "README.md", Content: []byte("hello <% .missing_val %>\n")},
+		)
+		_, renderErr := app.New(newFakePackSource(badCore), &fakeFileSystem{empty: true}, app.NewOptions{Name: "demo"})
+		if renderErr == nil {
+			t.Fatal("expected error for unknown placeholder")
+		}
+		msg := renderErr.Error()
+		if !strings.Contains(msg, "missing_val") {
+			t.Fatalf("error %q does not name missing_val", msg)
+		}
+	})
+
+	t.Run("fails on unknown placeholder in path", func(t *testing.T) {
+		badCore := mustPackInput(t, "core", "core", "managed", nil,
+			app.PackFile{Path: "@@missing_path@@.txt", Content: []byte("ok\n")},
+		)
+		_, renderErr := app.New(newFakePackSource(badCore), &fakeFileSystem{empty: true}, app.NewOptions{Name: "demo"})
+		var unknownErr *app.UnknownPlaceholderError
+		if !errors.As(renderErr, &unknownErr) || unknownErr.Name != "missing_path" {
+			t.Fatalf("expected UnknownPlaceholderError for missing_path, got %v", renderErr)
+		}
+	})
+}
