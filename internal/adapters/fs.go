@@ -179,13 +179,10 @@ func (f *OSFileSystem) applyOp(stage string, op app.FileOp) error {
 		if mode == 0 {
 			mode = app.ModeDir
 		}
-		if err := f.ops.mkdirAll(dest, mode); err != nil {
-			return fmt.Errorf("create directory %q: %w", op.Path, err)
-		}
-		return nil
+		return f.makeStageDirs(stage, dest, mode, fmt.Sprintf("directory %q", op.Path))
 	case app.OpWriteFile:
-		if err := f.ops.mkdirAll(filepath.Dir(dest), app.ModeDir); err != nil {
-			return fmt.Errorf("create parent directory for %q: %w", op.Path, err)
+		if err := f.makeStageDirs(stage, filepath.Dir(dest), app.ModeDir, fmt.Sprintf("parent directory for %q", op.Path)); err != nil {
+			return err
 		}
 		mode := op.Mode
 		if mode == 0 {
@@ -201,6 +198,22 @@ func (f *OSFileSystem) applyOp(stage string, op app.FileOp) error {
 	default:
 		return &app.ValidationError{Field: "op.kind", Value: string(op.Kind), Reason: "is not supported"}
 	}
+}
+
+func (f *OSFileSystem) makeStageDirs(stage, dir string, leafMode fs.FileMode, label string) error {
+	if err := f.ops.mkdirAll(dir, leafMode); err != nil {
+		return fmt.Errorf("create %s: %w", label, err)
+	}
+	for cur := dir; cur != stage && cur != filepath.Dir(cur); cur = filepath.Dir(cur) {
+		mode := app.ModeDir
+		if cur == dir {
+			mode = leafMode
+		}
+		if err := f.ops.chmod(cur, mode); err != nil {
+			return fmt.Errorf("set permissions on %s: %w", label, err)
+		}
+	}
+	return nil
 }
 
 func resolveStagePath(stage, rel string) (string, error) {

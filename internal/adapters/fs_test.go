@@ -370,6 +370,52 @@ func TestOSFileSystemApplySuccess(t *testing.T) {
 		assertTreeMatches(t, target, plan)
 	})
 
+	t.Run("applies modes independently of restrictive umask", func(t *testing.T) {
+		oldMask := syscall.Umask(0o077)
+		t.Cleanup(func() {
+			syscall.Umask(oldMask)
+		})
+		parent := t.TempDir()
+		target := filepath.Join(parent, "demo")
+		plan := samplePlan()
+		plan.Ops = append(plan.Ops, app.FileOp{
+			Kind:   app.OpCreateDir,
+			Path:   "nested/custom",
+			Mode:   0o750,
+			PackID: "core",
+		})
+
+		if err := fileSystem.Apply(target, plan); err != nil {
+			t.Fatalf("Apply() unexpected error: %v", err)
+		}
+		assertTreeMatches(t, target, plan)
+		for _, tc := range []struct {
+			rel  string
+			want fs.FileMode
+		}{
+			{".", app.ModeDir},
+			{"hooks", app.ModeDir},
+			{"docs", app.ModeDir},
+			{"docs/adr", app.ModeDir},
+			{"specs", app.ModeDir},
+			{"specs/_template", app.ModeDir},
+			{"nested", app.ModeDir},
+			{"nested/custom", 0o750},
+		} {
+			fullPath := filepath.Join(target, filepath.FromSlash(tc.rel))
+			info, err := os.Stat(fullPath)
+			if err != nil {
+				t.Fatalf("Stat(%q) unexpected error: %v", tc.rel, err)
+			}
+			if !info.IsDir() {
+				t.Fatalf("%q is not a directory", tc.rel)
+			}
+			if info.Mode().Perm() != tc.want {
+				t.Fatalf("mode of %q = %o, want %o", tc.rel, info.Mode().Perm(), tc.want)
+			}
+		}
+	})
+
 	t.Run("empty plan creates empty directory", func(t *testing.T) {
 		parent := t.TempDir()
 		target := filepath.Join(parent, "demo")
@@ -438,6 +484,23 @@ func TestOSFileSystemApplyFailureLeavesNoPartialOutput(t *testing.T) {
 		ops := defaultFSOps()
 		ops.writeFile = func(string, []byte, fs.FileMode) error {
 			return sentinel
+		}
+		err := newOSFileSystemWithOps(ops).Apply(target, samplePlan())
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("expected wrapped sentinel, got %v", err)
+		}
+		assertParentEntries(t, parent)
+	})
+
+	t.Run("chmod failure on directory cleans up stage", func(t *testing.T) {
+		parent := t.TempDir()
+		target := filepath.Join(parent, "demo")
+		ops := defaultFSOps()
+		ops.chmod = func(path string, perm fs.FileMode) error {
+			if strings.HasSuffix(path, "specs/_template") {
+				return sentinel
+			}
+			return os.Chmod(path, perm)
 		}
 		err := newOSFileSystemWithOps(ops).Apply(target, samplePlan())
 		if !errors.Is(err, sentinel) {
