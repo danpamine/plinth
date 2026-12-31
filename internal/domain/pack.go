@@ -122,12 +122,11 @@ func parseRequiredClass(field, value string) (FileClass, error) {
 }
 
 func parseFileClass(field, value string) (FileClass, error) {
-	switch FileClass(value) {
-	case ClassProtected, ClassManaged, ClassOwned:
-		return FileClass(value), nil
-	default:
+	class := FileClass(value)
+	if !class.IsValid() {
 		return "", &ValidationError{Field: field, Value: value, Reason: "is not a valid file class"}
 	}
+	return class, nil
 }
 
 func validateRequires(packID string, requires []string) error {
