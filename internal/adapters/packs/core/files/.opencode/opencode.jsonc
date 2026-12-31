@@ -3,6 +3,7 @@
   "permissions": [
     { "action": "edit", "resource": "**/AGENTS.md", "effect": "ask" },
     { "action": "edit", "resource": "**/CLAUDE.md", "effect": "ask" },
+    { "action": "edit", "resource": "**/spec.md", "effect": "ask" },
     { "action": "edit", "resource": "**/.claude/**", "effect": "ask" },
     { "action": "edit", "resource": "**/.opencode/**", "effect": "ask" },
     { "action": "edit", "resource": "**/.agents/**", "effect": "ask" },
