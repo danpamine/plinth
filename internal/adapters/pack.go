@@ -43,7 +43,7 @@ func DecodePack(data []byte) (app.Pack, error) {
 		slices.Sort(keys)
 		return app.Pack{}, &UnknownKeysError{Keys: keys}
 	}
-	return app.NewPack(app.PackSpec{
+	pack, err := app.NewPack(app.PackSpec{
 		ID:           raw.ID,
 		Kind:         raw.Kind,
 		Requires:     raw.Requires,
@@ -53,4 +53,8 @@ func DecodePack(data []byte) (app.Pack, error) {
 		Executable:   raw.Executable,
 		EmptyDirs:    raw.EmptyDirs,
 	})
+	if err != nil {
+		return app.Pack{}, fmt.Errorf("validate pack.toml: %w", err)
+	}
+	return pack, nil
 }
