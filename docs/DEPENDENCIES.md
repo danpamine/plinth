@@ -23,7 +23,7 @@ have no entry.
 ### github.com/BurntSushi/toml
 
 - **Solves**: decodes `pack.toml` in `internal/adapters` and reports unknown
-  keys via `MetaData.Undecoded()`.
+  keys via `MetaData.Keys()`.
 - **Why not the standard library**: Go's standard library has no TOML parser,
   and hand-rolling a full TOML parser for `pack.toml` risks spec drift and
   subtle parsing bugs.
