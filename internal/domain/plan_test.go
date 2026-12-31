@@ -394,3 +394,60 @@ func TestBuildPlanRejectsInvalidInputs(t *testing.T) {
 		assertValidationField(t, err, "empty_dirs", "dir/")
 	})
 }
+
+func TestBuildPlanValidatesPackFileReferences(t *testing.T) {
+	t.Run("executable path not in pack files", func(t *testing.T) {
+		core := mustNewPack(t, domain.PackSpec{
+			ID:           "core",
+			Kind:         "core",
+			DefaultClass: "managed",
+			Executable:   []string{"hooks/pre-comit"},
+		})
+		_, err := domain.BuildPlan([]domain.PackInput{
+			{
+				Pack:  core,
+				Files: []domain.PackFile{{Path: "hooks/pre-commit", Content: []byte("#!/bin/sh\n")}},
+			},
+		})
+		assertValidationField(t, err, "executable", "hooks/pre-comit")
+	})
+
+	t.Run("files override key not in pack files", func(t *testing.T) {
+		core := mustNewPack(t, domain.PackSpec{
+			ID:           "core",
+			Kind:         "core",
+			DefaultClass: "managed",
+			Files:        map[string]string{"AGENTS.m": "protected"},
+		})
+		_, err := domain.BuildPlan([]domain.PackInput{
+			{
+				Pack:  core,
+				Files: []domain.PackFile{{Path: "AGENTS.md", Content: []byte("rules\n")}},
+			},
+		})
+		assertValidationField(t, err, "files", "AGENTS.m")
+	})
+
+	t.Run("executable and files override match pack files", func(t *testing.T) {
+		core := mustNewPack(t, domain.PackSpec{
+			ID:           "core",
+			Kind:         "core",
+			DefaultClass: "managed",
+			Files:        map[string]string{"hooks/pre-commit": "protected"},
+			Executable:   []string{"hooks/pre-commit"},
+		})
+		plan, err := domain.BuildPlan([]domain.PackInput{
+			{
+				Pack:  core,
+				Files: []domain.PackFile{{Path: "hooks/pre-commit", Content: []byte("#!/bin/sh\n")}},
+			},
+		})
+		if err != nil {
+			t.Fatalf("BuildPlan() unexpected error: %v", err)
+		}
+		if len(plan.Ops) != 1 || plan.Ops[0].Mode != domain.ModeExecutable ||
+			plan.Ops[0].Class != domain.ClassProtected {
+			t.Fatalf("unexpected ops: %+v", plan.Ops)
+		}
+	})
+}

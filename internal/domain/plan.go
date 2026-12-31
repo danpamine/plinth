@@ -132,6 +132,7 @@ func validatePackForPlan(pack Pack, seenPacks map[string]bool) error {
 }
 
 func buildPackOps(input PackInput, entries, parentDirs map[string]string) ([]FileOp, error) {
+	packFiles := make(map[string]bool, len(input.Files))
 	ops := make([]FileOp, 0, len(input.Files)+len(input.Pack.EmptyDirs))
 	for _, file := range input.Files {
 		if !isValidPath(file.Path) {
@@ -140,6 +141,7 @@ func buildPackOps(input PackInput, entries, parentDirs map[string]string) ([]Fil
 		if err := recordPath(file.Path, input.Pack.ID, entries, parentDirs); err != nil {
 			return nil, err
 		}
+		packFiles[file.Path] = true
 		mode := ModeFile
 		if slices.Contains(input.Pack.Executable, file.Path) {
 			mode = ModeExecutable
@@ -152,6 +154,9 @@ func buildPackOps(input PackInput, entries, parentDirs map[string]string) ([]Fil
 			Content: slices.Clone(file.Content),
 			PackID:  input.Pack.ID,
 		})
+	}
+	if err := validatePackFileRefs(input.Pack, packFiles); err != nil {
+		return nil, err
 	}
 	for _, dir := range input.Pack.EmptyDirs {
 		if !isValidPath(dir) {
@@ -168,6 +173,20 @@ func buildPackOps(input PackInput, entries, parentDirs map[string]string) ([]Fil
 		})
 	}
 	return ops, nil
+}
+
+func validatePackFileRefs(pack Pack, packFiles map[string]bool) error {
+	for _, path := range slices.Sorted(maps.Keys(pack.Files)) {
+		if !packFiles[path] {
+			return &ValidationError{Field: "files", Value: path, Reason: "is not among the pack files"}
+		}
+	}
+	for _, path := range pack.Executable {
+		if !packFiles[path] {
+			return &ValidationError{Field: "executable", Value: path, Reason: "is not among the pack files"}
+		}
+	}
+	return nil
 }
 
 func recordPath(path, packID string, entries, parentDirs map[string]string) error {
