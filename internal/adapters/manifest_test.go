@@ -13,7 +13,8 @@ import (
 )
 
 func TestDecodeManifestValidTOML(t *testing.T) {
-	sum := strings.Repeat("a", 64)
+	binSum := strings.Repeat("a", 64)
+	archiveSum := strings.Repeat("b", 64)
 	input := `
 version = "0.1.0"
 
@@ -23,8 +24,11 @@ go = "1.27.5"
 [tools.rumdl]
 version = "0.3.10"
 
+[tools.rumdl.archive]
+x86_64-unknown-linux-gnu = "` + archiveSum + `"
+
 [tools.rumdl.sha256]
-x86_64-unknown-linux-gnu = "` + sum + `"
+x86_64-unknown-linux-gnu = "` + binSum + `"
 `
 	manifest, err := adapters.DecodeManifest([]byte(input))
 	if err != nil {
@@ -41,9 +45,13 @@ x86_64-unknown-linux-gnu = "` + sum + `"
 	if !ok || toolVersion != "0.3.10" {
 		t.Fatalf("ToolVersion(rumdl) = (%q, %v), want (0.3.10, true)", toolVersion, ok)
 	}
+	gotArchive, ok := manifest.ToolArchiveSHA256("rumdl", app.PlatformLinuxX8664)
+	if !ok || gotArchive != archiveSum {
+		t.Fatalf("ToolArchiveSHA256(rumdl) = (%q, %v), want (%q, true)", gotArchive, ok, archiveSum)
+	}
 	gotSum, ok := manifest.ToolSHA256("rumdl", app.PlatformLinuxX8664)
-	if !ok || gotSum != sum {
-		t.Fatalf("ToolSHA256(rumdl) = (%q, %v), want (%q, true)", gotSum, ok, sum)
+	if !ok || gotSum != binSum {
+		t.Fatalf("ToolSHA256(rumdl) = (%q, %v), want (%q, true)", gotSum, ok, binSum)
 	}
 }
 
@@ -123,6 +131,7 @@ func TestDecodeManifestRejectsMalformedTOML(t *testing.T) {
 		"[languages]\ngo = 123\n",
 		"[languages.go]\npatch = \"1.27.5\"\n",
 		"[tools.rumdl]\nsha256 = \"bad\"\n",
+		"[tools.rumdl]\narchive = \"bad\"\n",
 		"[tools.rumdl]\nversion = \"0.3.10\"\n[tools.rumdl.sha256.x86_64-unknown-linux-gnu]\narchive = \"" + sum + "\"\n",
 	} {
 		if _, err := adapters.DecodeManifest([]byte(input)); err == nil {
@@ -190,8 +199,14 @@ func TestLoadEmbeddedManifestLoadsMinimalVersionsTOML(t *testing.T) {
 	if !ok || rumdlVersion != "0.3.10" {
 		t.Fatalf("ToolVersion(rumdl) = (%q, %v), want (0.3.10, true)", rumdlVersion, ok)
 	}
+	wantArchive := "21d03418add1dee37337fab0efd956db6797454c28626978d104219b946616fd"
+	archiveSum, ok := manifest.ToolArchiveSHA256("rumdl", app.PlatformLinuxX8664)
+	if !ok || archiveSum != wantArchive {
+		t.Fatalf("ToolArchiveSHA256(rumdl) = (%q, %v), want (%q, true)", archiveSum, ok, wantArchive)
+	}
+	wantBinary := "e78d9d4c761b5c724c6cb94b0249bccedfa4c6edaf3abb8bbc9abb12041e8e91"
 	sum, ok := manifest.ToolSHA256("rumdl", app.PlatformLinuxX8664)
-	if !ok || len(sum) != 64 {
-		t.Fatalf("ToolSHA256(rumdl) = (%q, %v), want 64-char sha256", sum, ok)
+	if !ok || sum != wantBinary {
+		t.Fatalf("ToolSHA256(rumdl) = (%q, %v), want (%q, true)", sum, ok, wantBinary)
 	}
 }

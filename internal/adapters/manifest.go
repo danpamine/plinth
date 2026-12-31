@@ -24,6 +24,7 @@ type rawManifest struct {
 
 type rawToolInfo struct {
 	Version string            `toml:"version"`
+	Archive map[string]string `toml:"archive"`
 	SHA256  map[string]string `toml:"sha256"`
 }
 
@@ -76,6 +77,7 @@ func fromRawTools(raw map[string]rawToolInfo) map[string]app.ToolEntry {
 		entry := raw[name]
 		tools[name] = app.ToolEntry{
 			Version: entry.Version,
+			Archive: entry.Archive,
 			SHA256:  entry.SHA256,
 		}
 	}
@@ -104,9 +106,9 @@ func isAllowedManifestKey(key toml.Key) bool {
 			return true
 		}
 		if len(key) == 3 {
-			return key[2] == "version" || key[2] == "sha256"
+			return key[2] == "version" || key[2] == "sha256" || key[2] == "archive"
 		}
-		return len(key) == 4 && key[2] == "sha256"
+		return len(key) == 4 && (key[2] == "sha256" || key[2] == "archive")
 	default:
 		return false
 	}
