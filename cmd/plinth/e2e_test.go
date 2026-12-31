@@ -90,11 +90,41 @@ func TestEndToEndNewCommand(t *testing.T) {
 		if len(lock.Packs) != 1 || lock.Packs[0].ID != "core" || lock.Packs[0].Version != "dev" {
 			t.Fatalf("Packs = %+v, want core@dev", lock.Packs)
 		}
-		if len(lock.Files) != 1 || lock.Files[0].Path != "README.md" {
-			t.Fatalf("Files = %+v, want [README.md]", lock.Files)
+		if len(lock.Files) != 16 {
+			t.Fatalf("len(Files) = %d, want 16 (%+v)", len(lock.Files), lock.Files)
 		}
-		if lock.Files[0].SHA256 != sha256Hex(t, target, "README.md") {
-			t.Fatalf("lock hash mismatch for README.md")
+		protectedCount := 0
+		for _, f := range lock.Files {
+			if f.SHA256 != sha256Hex(t, target, f.Path) {
+				t.Fatalf("lock hash mismatch for %s", f.Path)
+			}
+			if f.Class == "protected" {
+				protectedCount++
+			}
+		}
+		if protectedCount != 13 {
+			t.Fatalf("protected file count = %d, want 13", protectedCount)
+		}
+		parityScript := filepath.Join(target, "tests", "agents-parity.test.sh")
+		parityInfo, statErr := os.Stat(parityScript)
+		if statErr != nil || parityInfo.Mode().Perm() != 0o755 {
+			t.Fatalf("parity script stat = %v (err=%v), want 0755", parityInfo, statErr)
+		}
+		parityOut, parityErr := runBinary(target, "/bin/sh", parityScript).CombinedOutput()
+		if parityErr != nil {
+			t.Fatalf("agents-parity failed on intact project: %v\n%s", parityErr, string(parityOut))
+		}
+		broken := filepath.Join(work, "demo-broken")
+		if err := os.CopyFS(broken, os.DirFS(target)); err != nil {
+			t.Fatalf("CopyFS failed: %v", err)
+		}
+		if err := os.Remove(filepath.Join(broken, ".agents", "agents", "spec-architect.md")); err != nil {
+			t.Fatal(err)
+		}
+		brokenScript := filepath.Join(broken, "tests", "agents-parity.test.sh")
+		brokenOut, brokenErr := runBinary(broken, "/bin/sh", brokenScript).CombinedOutput()
+		if brokenErr == nil {
+			t.Fatalf("agents-parity passed with deleted role file:\n%s", string(brokenOut))
 		}
 	})
 

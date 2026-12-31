@@ -2,4 +2,20 @@ id = "core"
 kind = "core"
 placeholders = ["project_name"]
 default_class = "managed"
-empty_dirs = ["docs", "infra", "specs"]
+executable = ["tests/agents-parity.test.sh"]
+empty_dirs = ["infra", "specs"]
+
+[files]
+"AGENTS.md" = "protected"
+"CLAUDE.md" = "protected"
+".claude/settings.json" = "protected"
+".claude/agents/spec-architect.md" = "protected"
+".claude/agents/architecture-auditor.md" = "protected"
+".claude/agents/tdd-test-engineer.md" = "protected"
+".opencode/opencode.jsonc" = "protected"
+".opencode/agents/spec-architect.md" = "protected"
+".opencode/agents/architecture-auditor.md" = "protected"
+".opencode/agents/tdd-test-engineer.md" = "protected"
+".agents/agents/spec-architect.md" = "protected"
+".agents/agents/architecture-auditor.md" = "protected"
+".agents/agents/tdd-test-engineer.md" = "protected"
