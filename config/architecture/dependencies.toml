@@ -21,7 +21,7 @@ test_imports = ["internal/testkit"]
 
 [[go_package]]
 dir = "internal/adapters"
-imports = ["internal/app"]
+imports = ["internal/app", "github.com/BurntSushi/toml"]
 test_imports = ["internal/testkit"]
 
 [[go_package]]
