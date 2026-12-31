@@ -32,6 +32,7 @@
     "ask": [
       "Edit(**/AGENTS.md)",
       "Edit(**/CLAUDE.md)",
+      "Edit(**/spec.md)",
       "Edit(**/.claude/**)",
       "Edit(**/.opencode/**)",
       "Edit(**/.agents/**)",

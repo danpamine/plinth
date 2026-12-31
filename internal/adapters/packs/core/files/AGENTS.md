@@ -108,6 +108,7 @@ Protected paths:
 
 - `**/AGENTS.md` (at any depth)
 - `**/CLAUDE.md` (at any depth)
+- `**/spec.md` (at any depth)
 - `**/.claude/**` (at any depth)
 - `**/.opencode/**` (at any depth)
 - `**/.agents/**` (at any depth)

@@ -134,8 +134,8 @@ func TestEmbeddedPacksMatchDiskAndForbidGoFiles(t *testing.T) {
 	if core.Pack.ID != "core" || core.Pack.Kind != "core" {
 		t.Fatalf("unexpected core pack: %+v", core.Pack)
 	}
-	if !slices.Equal(core.Pack.EmptyDirs, []string{"infra", "specs"}) {
-		t.Fatalf("core EmptyDirs = %v, want [infra specs]", core.Pack.EmptyDirs)
+	if !slices.Equal(core.Pack.EmptyDirs, []string{"infra"}) {
+		t.Fatalf("core EmptyDirs = %v, want [infra]", core.Pack.EmptyDirs)
 	}
 	wantFiles := []string{
 		".agents/agents/architecture-auditor.md",
@@ -145,6 +145,7 @@ func TestEmbeddedPacksMatchDiskAndForbidGoFiles(t *testing.T) {
 		".claude/agents/spec-architect.md",
 		".claude/agents/tdd-test-engineer.md",
 		".claude/settings.json",
+		".devsecops/steps/specs-structure.sh",
 		".opencode/agents/architecture-auditor.md",
 		".opencode/agents/spec-architect.md",
 		".opencode/agents/tdd-test-engineer.md",
@@ -153,6 +154,10 @@ func TestEmbeddedPacksMatchDiskAndForbidGoFiles(t *testing.T) {
 		"CLAUDE.md",
 		"README.md.tmpl",
 		"docs/runbooks/antigravity-cli.md",
+		"specs/README.md",
+		"specs/_template/contracts/.gitkeep",
+		"specs/_template/spec.md",
+		"specs/_template/tasks.md",
 		"tests/agents-parity.test.sh",
 	}
 	gotFiles := make([]string, len(core.Files))

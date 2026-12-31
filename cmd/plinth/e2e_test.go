@@ -90,20 +90,31 @@ func TestEndToEndNewCommand(t *testing.T) {
 		if len(lock.Packs) != 1 || lock.Packs[0].ID != "core" || lock.Packs[0].Version != "dev" {
 			t.Fatalf("Packs = %+v, want core@dev", lock.Packs)
 		}
-		if len(lock.Files) != 16 {
-			t.Fatalf("len(Files) = %d, want 16 (%+v)", len(lock.Files), lock.Files)
+		if len(lock.Files) != 21 {
+			t.Fatalf("len(Files) = %d, want 21 (%+v)", len(lock.Files), lock.Files)
 		}
 		protectedCount := 0
+		classesByPath := make(map[string]string, len(lock.Files))
 		for _, f := range lock.Files {
 			if f.SHA256 != sha256Hex(t, target, f.Path) {
 				t.Fatalf("lock hash mismatch for %s", f.Path)
 			}
+			classesByPath[f.Path] = string(f.Class)
 			if f.Class == "protected" {
 				protectedCount++
 			}
 		}
-		if protectedCount != 13 {
-			t.Fatalf("protected file count = %d, want 13", protectedCount)
+		if protectedCount != 15 {
+			t.Fatalf("protected file count = %d, want 15", protectedCount)
+		}
+		if classesByPath[".devsecops/steps/specs-structure.sh"] != "protected" {
+			t.Fatalf(".devsecops/steps/specs-structure.sh class = %q, want protected", classesByPath[".devsecops/steps/specs-structure.sh"])
+		}
+		if classesByPath["specs/_template/spec.md"] != "protected" {
+			t.Fatalf("specs/_template/spec.md class = %q, want protected", classesByPath["specs/_template/spec.md"])
+		}
+		if classesByPath["specs/README.md"] != "owned" {
+			t.Fatalf("specs/README.md class = %q, want owned", classesByPath["specs/README.md"])
 		}
 		parityScript := filepath.Join(target, "tests", "agents-parity.test.sh")
 		parityInfo, statErr := os.Stat(parityScript)
@@ -125,6 +136,21 @@ func TestEndToEndNewCommand(t *testing.T) {
 		brokenOut, brokenErr := runBinary(broken, "/bin/sh", brokenScript).CombinedOutput()
 		if brokenErr == nil {
 			t.Fatalf("agents-parity passed with deleted role file:\n%s", string(brokenOut))
+		}
+		verifySpecsLayout(t, target, work)
+	})
+
+	t.Run("core project with owner passes agents-parity", func(t *testing.T) {
+		work := t.TempDir()
+		out, err := runBinary(work, defaultBin, "new", "demo", "--owner", "danpamine").CombinedOutput()
+		if err != nil {
+			t.Fatalf("plinth new demo --owner danpamine failed: %v\n%s", err, string(out))
+		}
+		target := filepath.Join(work, "demo")
+		parityScript := filepath.Join(target, "tests", "agents-parity.test.sh")
+		parityOut, parityErr := runBinary(target, "/bin/sh", parityScript).CombinedOutput()
+		if parityErr != nil {
+			t.Fatalf("agents-parity failed on project with --owner: %v\n%s", parityErr, string(parityOut))
 		}
 	})
 
@@ -293,4 +319,206 @@ func TestEndToEndNewCommand(t *testing.T) {
 			t.Fatalf("target directory should not exist after SIGTERM, err=%v", err)
 		}
 	})
+}
+
+func runSpecsStructure(t *testing.T, projectDir string) (string, error) {
+	t.Helper()
+	bashPath, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatalf("bash not found: %v", err)
+	}
+	script := filepath.Join(projectDir, ".devsecops", "steps", "specs-structure.sh")
+	cmd := runBinary(projectDir, bashPath, script)
+	cmd.Env = append(os.Environ(), "PROJECT_ROOT="+projectDir)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func copyProjectDir(t *testing.T, src, dst string) {
+	t.Helper()
+	if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
+		t.Fatalf("CopyFS %s -> %s: %v", src, dst, err)
+	}
+}
+
+func writeProjectFile(t *testing.T, root, rel, content string) {
+	t.Helper()
+	full := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+		t.Fatalf("mkdir %s: %v", full, err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+		t.Fatalf("write %s: %v", full, err)
+	}
+}
+
+func verifySpecsLayout(t *testing.T, target, work string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(target, "contracts")); !os.IsNotExist(err) {
+		t.Fatalf("root contracts/ directory must not exist, err=%v", err)
+	}
+	for _, rel := range []string{
+		"specs/_template",
+		"specs/_template/contracts",
+	} {
+		info, err := os.Stat(filepath.Join(target, rel))
+		if err != nil || !info.IsDir() {
+			t.Fatalf("expected directory %s: %v", rel, err)
+		}
+	}
+	for _, rel := range []string{
+		"specs/README.md",
+		"specs/_template/spec.md",
+		"specs/_template/tasks.md",
+	} {
+		info, err := os.Stat(filepath.Join(target, rel))
+		if err != nil || info.IsDir() {
+			t.Fatalf("expected file %s: %v", rel, err)
+		}
+	}
+	readmeText := strings.ToLower(string(readFileInDir(t, target, "specs/README.md")))
+	if !strings.Contains(readmeText, "contracts/") || !strings.Contains(readmeText, "at least one file") {
+		t.Fatalf("specs/README.md must state contracts/ requires at least one file: %q", readmeText)
+	}
+	for _, rel := range []string{
+		"AGENTS.md",
+		".claude/settings.json",
+		".opencode/opencode.jsonc",
+	} {
+		content := string(readFileInDir(t, target, rel))
+		if !strings.Contains(content, "**/spec.md") {
+			t.Fatalf("%s must protect **/spec.md", rel)
+		}
+	}
+	walkErr := filepath.WalkDir(target, func(p string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		lower := strings.ToLower(entry.Name())
+		for _, forbidden := range []string{"openapi", "swagger", "error-catalog", "errors.json", "locale", "pt-br", "i18n"} {
+			if strings.Contains(lower, forbidden) {
+				t.Errorf("generated forbidden file %s matching %q", p, forbidden)
+			}
+		}
+		return nil
+	})
+	if walkErr != nil {
+		t.Fatalf("walk generated project: %v", walkErr)
+	}
+	stepScript := filepath.Join(target, ".devsecops", "steps", "specs-structure.sh")
+	stepInfo, err := os.Stat(stepScript)
+	if err != nil || stepInfo.Mode().Perm() != 0o755 {
+		t.Fatalf("specs-structure.sh stat = %v (err=%v), want 0755", stepInfo, err)
+	}
+	if out, runErr := runSpecsStructure(t, target); runErr != nil {
+		t.Fatalf("specs-structure failed on intact project: %v\n%s", runErr, out)
+	}
+	verifyValidFeatureFolder(t, target, work)
+	verifyInvalidFeatureFolders(t, target, work)
+}
+
+func verifyValidFeatureFolder(t *testing.T, target, work string) {
+	t.Helper()
+	valid := filepath.Join(work, "demo-valid-feature")
+	copyProjectDir(t, target, valid)
+	writeProjectFile(t, valid, "specs/001-sample/spec.md", "# Sample\n")
+	writeProjectFile(t, valid, "specs/001-sample/tasks.md", "# Tasks\n")
+	writeProjectFile(t, valid, "specs/001-sample/contracts/interface.md", "# Interface\n")
+	readme := string(readFileInDir(t, valid, "specs/README.md")) + "\n- `001-sample`\n"
+	writeProjectFile(t, valid, "specs/README.md", readme)
+	if out, err := runSpecsStructure(t, valid); err != nil {
+		t.Fatalf("specs-structure failed on valid feature folder: %v\n%s", err, out)
+	}
+}
+
+func verifyInvalidFeatureFolders(t *testing.T, target, work string) {
+	t.Helper()
+	cases := []struct {
+		name      string
+		mutate    func(dir string)
+		wantParts []string
+	}{
+		{
+			name: "missing spec.md",
+			mutate: func(dir string) {
+				writeProjectFile(t, dir, "specs/001-alpha/tasks.md", "# Tasks\n")
+				writeProjectFile(t, dir, "specs/001-alpha/contracts/c.md", "# Contract\n")
+				readme := string(readFileInDir(t, dir, "specs/README.md")) + "\n- `001-alpha`\n"
+				writeProjectFile(t, dir, "specs/README.md", readme)
+			},
+			wantParts: []string{"specs/001-alpha", "spec.md"},
+		},
+		{
+			name: "missing tasks.md",
+			mutate: func(dir string) {
+				writeProjectFile(t, dir, "specs/002-beta/spec.md", "# Spec\n")
+				writeProjectFile(t, dir, "specs/002-beta/contracts/c.md", "# Contract\n")
+				readme := string(readFileInDir(t, dir, "specs/README.md")) + "\n- `002-beta`\n"
+				writeProjectFile(t, dir, "specs/README.md", readme)
+			},
+			wantParts: []string{"specs/002-beta", "tasks.md"},
+		},
+		{
+			name: "missing contracts dir",
+			mutate: func(dir string) {
+				writeProjectFile(t, dir, "specs/003-gamma/spec.md", "# Spec\n")
+				writeProjectFile(t, dir, "specs/003-gamma/tasks.md", "# Tasks\n")
+				readme := string(readFileInDir(t, dir, "specs/README.md")) + "\n- `003-gamma`\n"
+				writeProjectFile(t, dir, "specs/README.md", readme)
+			},
+			wantParts: []string{"specs/003-gamma", "contracts/"},
+		},
+		{
+			name: "empty contracts dir",
+			mutate: func(dir string) {
+				writeProjectFile(t, dir, "specs/004-delta/spec.md", "# Spec\n")
+				writeProjectFile(t, dir, "specs/004-delta/tasks.md", "# Tasks\n")
+				if err := os.MkdirAll(filepath.Join(dir, "specs", "004-delta", "contracts"), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				readme := string(readFileInDir(t, dir, "specs/README.md")) + "\n- `004-delta`\n"
+				writeProjectFile(t, dir, "specs/README.md", readme)
+			},
+			wantParts: []string{"specs/004-delta", "contracts/"},
+		},
+		{
+			name: "contracts dir holds only gitkeep",
+			mutate: func(dir string) {
+				writeProjectFile(t, dir, "specs/005-epsilon/spec.md", "# Spec\n")
+				writeProjectFile(t, dir, "specs/005-epsilon/tasks.md", "# Tasks\n")
+				writeProjectFile(t, dir, "specs/005-epsilon/contracts/.gitkeep", "")
+				readme := string(readFileInDir(t, dir, "specs/README.md")) + "\n- `005-epsilon`\n"
+				writeProjectFile(t, dir, "specs/README.md", readme)
+			},
+			wantParts: []string{"specs/005-epsilon", "contracts/"},
+		},
+		{
+			name: "feature missing from index",
+			mutate: func(dir string) {
+				writeProjectFile(t, dir, "specs/006-zeta/spec.md", "# Spec\n")
+				writeProjectFile(t, dir, "specs/006-zeta/tasks.md", "# Tasks\n")
+				writeProjectFile(t, dir, "specs/006-zeta/contracts/c.md", "# Contract\n")
+			},
+			wantParts: []string{"specs/006-zeta", "specs/README.md"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(work, "case-"+strings.ReplaceAll(tc.name, " ", "-"))
+			copyProjectDir(t, target, dir)
+			tc.mutate(dir)
+			out, err := runSpecsStructure(t, dir)
+			if err == nil {
+				t.Fatalf("specs-structure passed for %s:\n%s", tc.name, out)
+			}
+			for _, part := range tc.wantParts {
+				if !strings.Contains(out, part) {
+					t.Errorf("output %q does not contain %q", out, part)
+				}
+			}
+		})
+	}
 }
