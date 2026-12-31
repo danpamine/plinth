@@ -410,10 +410,34 @@ plinth generates: those have no architecture imposed by plinth.
   file operations). Invariants: building a `Plan` has no side effects; writes
   happen only through the file-system port; output is rendered into a
   temporary directory and moved into place at the end.
-- **Data model (sketch).**
-  - `pack.toml`: `id`, `kind` (a name; `core`, `api` and `web` today),
-    `requires`, `placeholders`, per-file class, executable files, empty
-    directories, optional post-generation notes.
+- **Data model.** `pack.toml` is exact; `versions.toml` and `.plinth/lock.toml`
+  remain sketches.
+  - `pack.toml` (all keys strict: an unknown key is an error; paths are relative
+    to the `files/` tree of the pack):
+    - `id` (string, required): the name of the pack.
+    - `kind` (string, required): a name; any valid name is accepted (R-002).
+    - `requires` (array of strings, optional, default empty): ids of other
+      packs.
+    - `placeholders` (array of strings, optional, default empty): the
+      placeholder names that the pack uses.
+    - `default_class` (string, required): `protected`, `managed` or `owned`; the
+      class of every file that `[files]` does not list.
+    - `[files]` (table, optional): path to class, for the files whose class
+      differs from `default_class`. Exact paths only, no globs.
+    - `executable` (array of strings, optional): paths of the files that get
+      mode 0755 (ADR-011).
+    - `empty_dirs` (array of strings, optional): directories to create although
+      they hold no file (ADR-011).
+    - Formats: a name (`id`, `kind`, each entry of `requires`) uses lowercase
+      letters and digits with single hyphens between them, starting with a
+      letter, at most 64 characters (`api-go`, `core`). A placeholder name uses
+      lowercase letters, digits and underscores, starting with a letter (read as
+      `<% .name %>` and `@@name@@`). A path uses slash separators and is not
+      empty, not absolute, with no `.` or `..` element, no empty element and no
+      trailing slash.
+    - Out of the schema for now: `version` (decided with the lock model, #23),
+      post-generation notes (rejected by the strict decode until a later issue
+      adds the key) and path globs.
   - `versions.toml`: tool and language versions, sha256 per platform for
     downloadable tools, manifest version.
   - `.plinth/lock.toml`: tool version, pack ids and versions, manifest
@@ -600,3 +624,6 @@ moves to the next release.
   tool built from its module by its binary sha256 alone (ADR-008).
 - 2026-12-31: section 2 adds the threat model of the pipeline and how reviews
   rate findings against it (ER-001).
+- 2026-12-31: section 4 pins the exact `pack.toml` schema (issue #21, ER-001).
+  `version`, post-generation notes and path globs stay out of the schema for
+  now.
