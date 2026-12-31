@@ -410,8 +410,8 @@ plinth generates: those have no architecture imposed by plinth.
   file operations). Invariants: building a `Plan` has no side effects; writes
   happen only through the file-system port; output is rendered into a
   temporary directory and moved into place at the end.
-- **Data model.** `pack.toml` is exact; `versions.toml` and `.plinth/lock.toml`
-  remain sketches.
+- **Data model.** `pack.toml` and `.plinth/lock.toml` are exact;
+  `versions.toml` remains a sketch.
   - `pack.toml` (all keys strict: an unknown key is an error; paths are relative
     to the `files/` tree of the pack):
     - `id` (string, required): the name of the pack.
@@ -435,13 +435,31 @@ plinth generates: those have no architecture imposed by plinth.
       `<% .name %>` and `@@name@@`). A path uses slash separators and is not
       empty, not absolute, with no `.` or `..` element, no empty element and no
       trailing slash.
-    - Out of the schema for now: `version` (decided with the lock model, #23),
-      post-generation notes (rejected by the strict decode until a later issue
-      adds the key) and path globs.
+    - Out of the schema: `version` (the version of each pack in the lock is
+      supplied by the caller, and the issue that wires embedded and override
+      packs decides its source), post-generation notes (rejected by the strict
+      decode until a later issue adds the key) and path globs.
   - `versions.toml`: tool and language versions, sha256 per platform for
     downloadable tools, manifest version.
-  - `.plinth/lock.toml`: tool version, pack ids and versions, manifest
-    version, `[[file]]` entries with `path`, `class`, `sha256`.
+  - `.plinth/lock.toml` (all keys strict: an unknown key is an error; one
+    `[[file]]` entry per written file, directories are not listed):
+    - `tool_version` (string, required): version of plinth that wrote the lock.
+    - `manifest_version` (string, required): version of the versions manifest.
+    - `[[pack]]` (array of tables, optional, sorted by `id` when built from a
+      plan):
+      - `id` (string, required): unique pack id, in the `pack.toml` name format.
+      - `version` (string, required): pack version supplied by the caller;
+        `pack.toml` has no `version` key, and the issue that wires embedded and
+        override packs decides its source.
+    - `[[file]]` (array of tables, optional, sorted by `path` when built from a
+      plan):
+      - `path` (string, required): unique path, in the `pack.toml` path format.
+      - `class` (string, required): `protected`, `managed` or `owned`.
+      - `sha256` (string, required): lowercase 64-character hexadecimal SHA-256
+        digest of the written file content.
+    - Formats: `tool_version`, `manifest_version` and each pack `version` must
+      be non-empty (not blank whitespace). Every written file's pack id must
+      appear in `[[pack]]` when building a lock from a plan.
 - **Generated project, core pack.** `AGENTS.md` and `CLAUDE.md`; `.claude/`,
   `.opencode/` and `.agents/` with a parity test; `.devsecops/` (DAG executor
   in shell, steps, `tools.lock` with sha256, self-tests); `hooks/`
@@ -627,3 +645,6 @@ moves to the next release.
 - 2026-12-31: section 4 pins the exact `pack.toml` schema (issue #21, ER-001).
   `version`, post-generation notes and path globs stay out of the schema for
   now.
+- 2026-12-31: section 4 pins the exact `.plinth/lock.toml` schema (issue #23,
+  ER-001). `pack.toml` has no `version` key; callers supply pack versions and
+  the issue that wires embedded and override packs decides their source.
