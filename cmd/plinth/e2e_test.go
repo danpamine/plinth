@@ -166,7 +166,7 @@ func TestEndToEndNewCommand(t *testing.T) {
 			t.Fatalf("allowed_signers = %q", string(gotSigners))
 		}
 		gotOwners := readFileInDir(t, target, ".github/CODEOWNERS")
-		wantOwners := "/AGENTS.md @danpamine\n/allowed_signers @danpamine\n"
+		wantOwners := "/.github/CODEOWNERS @danpamine\n/AGENTS.md @danpamine\n/allowed_signers @danpamine\n"
 		if string(gotOwners) != wantOwners {
 			t.Fatalf("CODEOWNERS = %q, want %q", string(gotOwners), wantOwners)
 		}

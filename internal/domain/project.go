@@ -57,7 +57,7 @@ func ValidateOwnerLogin(login string) error {
 }
 
 func FormatCodeOwners(plan Plan, owner string) FileOp {
-	var protected []string
+	protected := []string{CodeOwnersPath}
 	for _, op := range plan.Ops {
 		if op.Kind == OpWriteFile && op.Class == ClassProtected {
 			protected = append(protected, op.Path)

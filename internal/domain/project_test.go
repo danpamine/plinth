@@ -116,7 +116,7 @@ func TestBuildCodeOwners(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildCodeOwners() unexpected error: %v", err)
 	}
-	want := "/AGENTS.md @danpamine\n/z.md @danpamine\n"
+	want := "/.github/CODEOWNERS @danpamine\n/AGENTS.md @danpamine\n/z.md @danpamine\n"
 	if op.Path != ".github/CODEOWNERS" || op.Class != domain.ClassProtected || op.Mode != domain.ModeFile {
 		t.Fatalf("unexpected op metadata: %+v", op)
 	}
@@ -124,18 +124,19 @@ func TestBuildCodeOwners(t *testing.T) {
 		t.Fatalf("content = %q, want %q", string(op.Content), want)
 	}
 
-	t.Run("empty content when no protected files exist", func(t *testing.T) {
+	t.Run("lists only CODEOWNERS when no other protected files exist", func(t *testing.T) {
 		noProtected := domain.Plan{
 			Ops: []domain.FileOp{
 				{Kind: domain.OpWriteFile, Path: "README.md", Class: domain.ClassManaged, Mode: domain.ModeFile, PackID: "core"},
 			},
 		}
-		emptyOp, emptyErr := domain.BuildCodeOwners(noProtected, "danpamine")
-		if emptyErr != nil {
-			t.Fatalf("BuildCodeOwners() unexpected error: %v", emptyErr)
+		selfOnlyOp, selfOnlyErr := domain.BuildCodeOwners(noProtected, "danpamine")
+		if selfOnlyErr != nil {
+			t.Fatalf("BuildCodeOwners() unexpected error: %v", selfOnlyErr)
 		}
-		if len(emptyOp.Content) != 0 {
-			t.Fatalf("content = %q, want empty", string(emptyOp.Content))
+		wantSelf := "/.github/CODEOWNERS @danpamine\n"
+		if string(selfOnlyOp.Content) != wantSelf {
+			t.Fatalf("content = %q, want %q", string(selfOnlyOp.Content), wantSelf)
 		}
 	})
 

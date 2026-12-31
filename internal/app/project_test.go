@@ -71,8 +71,9 @@ func TestNewAddsCodeOwnersWhenOwnerIsGiven(t *testing.T) {
 		if got := planPaths(plan); !slices.Equal(got, want) {
 			t.Fatalf("paths = %v, want %v", got, want)
 		}
-		if string(plan.Ops[0].Content) != "/AGENTS.md @alice\n" {
-			t.Fatalf("CODEOWNERS = %q, want %q", string(plan.Ops[0].Content), "/AGENTS.md @alice\n")
+		wantOwners := "/.github/CODEOWNERS @alice\n/AGENTS.md @alice\n"
+		if string(plan.Ops[0].Content) != wantOwners {
+			t.Fatalf("CODEOWNERS = %q, want %q", string(plan.Ops[0].Content), wantOwners)
 		}
 		if plan.Ops[0].Class != app.ClassProtected {
 			t.Fatalf("CODEOWNERS class = %q, want protected", plan.Ops[0].Class)
