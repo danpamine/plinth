@@ -1,6 +1,10 @@
 package app
 
-import "plinth/internal/domain"
+import (
+	"fmt"
+
+	"plinth/internal/domain"
+)
 
 type (
 	FileClass       = domain.FileClass
@@ -16,5 +20,9 @@ const (
 )
 
 func NewPack(spec PackSpec) (Pack, error) {
-	return domain.NewPack(spec)
+	pack, err := domain.NewPack(spec)
+	if err != nil {
+		return Pack{}, fmt.Errorf("build pack: %w", err)
+	}
+	return pack, nil
 }
