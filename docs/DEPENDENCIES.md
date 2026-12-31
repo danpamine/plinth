@@ -20,9 +20,17 @@ Direct requirements in `go.mod` (excluding `// indirect`) and target modules of
 `replace` directives. Local path replacements are not third-party modules and
 have no entry.
 
-No third-party Go module is a direct dependency yet. ADR-011 and ADR-012 chose
-the standard library for template rendering, pack embedding and CLI argument
-parsing; each future module adds its entry in the pull request that adds it.
+### github.com/BurntSushi/toml
+
+- **Solves**: decodes `pack.toml` in `internal/adapters` and reports unknown
+  keys via `MetaData.Undecoded()`.
+- **Why not the standard library**: Go's standard library has no TOML parser,
+  and hand-rolling a full TOML parser for `pack.toml` risks spec drift and
+  subtle parsing bugs.
+- **Maintenance cost**: zero transitive dependencies (`go.mod` targets Go 1.18)
+  and an MIT license. Bumps are reviewed with `go.mod`, `go.sum`, and this
+  registry.
+- **Reason**: issue #21 (strict `pack.toml` decoding in `internal/adapters`).
 
 ## Tools
 
