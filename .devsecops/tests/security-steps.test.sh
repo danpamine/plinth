@@ -67,7 +67,8 @@ make_fixture() {
 
 run_step() {
   local step=$1 fixture=$2 log=$3
-  PROJECT_ROOT="$fixture" bash "$steps/$step.sh" >"$log" 2>&1
+  env -u RUNNER_MODE -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF \
+    PROJECT_ROOT="$fixture" bash "$steps/$step.sh" >"$log" 2>&1
 }
 
 secret_clean=$tmp/secret-clean
@@ -143,6 +144,8 @@ printf 'aws_access_key_id = %s # %s\n' "$aws_key" "$allow_marker" \
   > "$secret_allow_key/creds.txt"
 run_step secrets "$secret_allow_key" "$tmp/secret-allow-key.log"
 check_failure 'secret step rejects inline allow beside a fake AWS key' "$?"
+assert_contains 'secret step names inline allow beside a fake AWS key' \
+  "$(cat "$tmp/secret-allow-key.log")" "$allow_marker"
 assert_not_contains 'secret step does not leak secret beside inline allow' \
   "$(cat "$tmp/secret-allow-key.log")" "$aws_key"
 
@@ -155,7 +158,8 @@ git -C "$secret_staged" add fixture.go || exit 1
 git -C "$secret_staged" -c commit.gpgsign=false commit -qm fixture || exit 1
 printf '[allowlist]\npaths = [".*"]\n' > "$secret_staged/.gitleaks.toml"
 git -C "$secret_staged" add .gitleaks.toml || exit 1
-PROJECT_ROOT="$secret_staged" RUNNER_MODE=pre-commit \
+env -u RUNNER_MODE -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF \
+  PROJECT_ROOT="$secret_staged" RUNNER_MODE=pre-commit \
   bash "$steps/secrets.sh" >"$tmp/secret-staged-cfg.log" 2>&1
 check_failure 'pre-commit rejects staged .gitleaks.toml' "$?"
 assert_contains 'pre-commit names staged .gitleaks.toml' \
@@ -163,7 +167,8 @@ assert_contains 'pre-commit names staged .gitleaks.toml' \
 git -C "$secret_staged" rm -qf .gitleaks.toml || exit 1
 printf 'note = "ok" # %s\n' "$allow_marker" > "$secret_staged/note.txt"
 git -C "$secret_staged" add note.txt || exit 1
-PROJECT_ROOT="$secret_staged" RUNNER_MODE=pre-commit \
+env -u RUNNER_MODE -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF \
+  PROJECT_ROOT="$secret_staged" RUNNER_MODE=pre-commit \
   bash "$steps/secrets.sh" >"$tmp/secret-staged-allow.log" 2>&1
 check_failure 'pre-commit rejects staged inline allow comment' "$?"
 assert_contains 'pre-commit names staged inline allow marker' \
@@ -182,7 +187,8 @@ init_secret_repo() {
 run_secrets_ci() {
   local dir=$1 log=$2
   shift 2
-  env "$@" PROJECT_ROOT="$dir" RUNNER_MODE=ci \
+  env -u RUNNER_MODE -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF \
+    "$@" PROJECT_ROOT="$dir" RUNNER_MODE=ci \
     bash "$steps/secrets.sh" >"$log" 2>&1
 }
 
@@ -216,6 +222,10 @@ git -C "$secret_hist_allow" -c commit.gpgsign=false commit -qm remove-allow || e
 run_secrets_ci "$secret_hist_allow" "$tmp/secret-hist-allow.log" \
   "GUARD_BASE=$hist_allow_base"
 check_failure 'ci rejects a removed fake key with inline allow' "$?"
+assert_contains 'ci inline allow scan names the AWS rule' \
+  "$(cat "$tmp/secret-hist-allow.log")" 'aws-access-token'
+assert_contains 'ci inline allow scan redacts the AWS key' \
+  "$(cat "$tmp/secret-hist-allow.log")" 'REDACTED'
 assert_not_contains 'ci history scan does not leak inline-allowed key' \
   "$(cat "$tmp/secret-hist-allow.log")" "$aws_key"
 
@@ -232,14 +242,18 @@ run_secrets_ci "$secret_hist_clean" "$tmp/secret-hist-clean.log" \
 check 'ci passes on a branch with no secret in any commit' "$?" '0'
 
 git -C "$secret_hist_dirty" update-ref refs/remotes/origin/main "$hist_dirty_base" || exit 1
-run_secrets_ci "$secret_hist_dirty" "$tmp/secret-hist-origin.log" \
-  -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF
+run_secrets_ci "$secret_hist_dirty" "$tmp/secret-hist-origin.log"
 check_failure 'ci falls back to origin/main when GUARD_BASE is unset' "$?"
+assert_contains 'ci origin/main fallback names the AWS rule' \
+  "$(cat "$tmp/secret-hist-origin.log")" 'aws-access-token'
+assert_contains 'ci origin/main fallback redacts the AWS key' \
+  "$(cat "$tmp/secret-hist-origin.log")" 'REDACTED'
+assert_not_contains 'ci origin/main fallback does not leak the AWS key' \
+  "$(cat "$tmp/secret-hist-origin.log")" "$aws_key"
 
 secret_hist_nobase=$tmp/secret-hist-nobase
 init_secret_repo "$secret_hist_nobase"
-run_secrets_ci "$secret_hist_nobase" "$tmp/secret-hist-nobase.log" \
-  -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF
+run_secrets_ci "$secret_hist_nobase" "$tmp/secret-hist-nobase.log"
 check_failure 'ci fails when no scan base can be determined' "$?"
 assert_contains 'ci missing base error mentions GUARD_BASE' \
   "$(cat "$tmp/secret-hist-nobase.log")" 'GUARD_BASE'
@@ -252,7 +266,8 @@ assert_contains 'ci invalid base error mentions invalid scan base' \
 
 printf 'staged clean\n' > "$secret_hist_dirty/clean.txt"
 git -C "$secret_hist_dirty" add clean.txt || exit 1
-PROJECT_ROOT="$secret_hist_dirty" RUNNER_MODE=pre-commit \
+env -u RUNNER_MODE -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF \
+  PROJECT_ROOT="$secret_hist_dirty" RUNNER_MODE=pre-commit \
   bash "$steps/secrets.sh" >"$tmp/secret-hist-precommit.log" 2>&1
 check 'pre-commit ignores a removed secret in history' "$?" '0'
 
@@ -380,7 +395,8 @@ for step in sbom vulnerability; do
   check_failure "$step fails without a module" "$?"
   assert_contains "$step says there is no module" \
     "$(cat "$tmp/$step-no-module.log")" 'no go.mod'
-  PATH=$tmp/no-tool PROJECT_ROOT=$tmp/vuln-clean \
+  env -u RUNNER_MODE -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF \
+    PATH="$tmp/no-tool" PROJECT_ROOT="$tmp/vuln-clean" \
     "$tmp/no-tool/bash" "$steps/$step.sh" >"$tmp/$step-no-tool.log" 2>&1
   check_failure "$step fails without its tool" "$?"
   assert_contains "$step names the missing tool" \
