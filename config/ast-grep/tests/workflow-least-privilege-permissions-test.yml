@@ -19,6 +19,39 @@ valid:
     jobs:
       build:
         runs-on: ubuntu-latest
+  - |
+    on: push
+    permissions: {contents: read}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    "permissions": {"contents": "read"}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    'permissions': {'contents': 'read'}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    "permissions":
+      contents: read
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    permissions: "read-all"
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    {on: push, permissions: {contents: read}, jobs: {build: {permissions: {contents: write}, runs-on: ubuntu-latest}}}
 invalid:
   - |
     on: push
@@ -46,3 +79,45 @@ invalid:
     jobs:
       build:
         runs-on: ubuntu-latest
+  - |
+    on: push
+    permissions: {contents: write}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    permissions: {contents: read, pull-requests: write}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    "permissions": {"contents": "write"}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    'permissions': {'contents': 'write'}
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    "permissions": "write-all"
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    'permissions': 'write-all'
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    {on: push, permissions: {contents: write}, jobs: {build: {runs-on: ubuntu-latest}}}
+  - |
+    {on: push, jobs: {build: {runs-on: ubuntu-latest}}}
+  - |
+    {on: push, jobs: {build: {permissions: {contents: read}, runs-on: ubuntu-latest}}}
