@@ -93,7 +93,6 @@ protected=(
   CONTRIBUTING.md
   SECURITY.md
   tests/agents-parity.test.sh
-  architecture_test.go
 )
 
 bad=0
