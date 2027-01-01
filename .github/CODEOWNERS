@@ -16,4 +16,6 @@ CLAUDE.md @danpamine
 /OUTPUT-LICENSE.md @danpamine
 /CONTRIBUTING.md @danpamine
 /SECURITY.md @danpamine
+/tests/agents-parity.test.sh @danpamine
+/architecture_test.go @danpamine
 /docs/adr/ @danpamine
