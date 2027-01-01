@@ -4,6 +4,13 @@ placeholders = ["project_name"]
 default_class = "managed"
 executable = [
   ".devsecops/steps/specs-structure.sh",
+  "hooks/commit-msg",
+  "hooks/post-commit",
+  "hooks/pre-commit",
+  "hooks/pre-push",
+  "hooks/tests/commit-msg.test.sh",
+  "hooks/tests/pipeline-hooks.test.sh",
+  "hooks/tests/post-commit.test.sh",
   "tests/agents-parity.test.sh",
 ]
 empty_dirs = ["infra"]
@@ -23,5 +30,13 @@ empty_dirs = ["infra"]
 ".agents/agents/architecture-auditor.md" = "protected"
 ".agents/agents/tdd-test-engineer.md" = "protected"
 ".devsecops/steps/specs-structure.sh" = "protected"
+"config/commit-scopes.txt" = "protected"
+"hooks/commit-msg" = "protected"
+"hooks/post-commit" = "protected"
+"hooks/pre-commit" = "protected"
+"hooks/pre-push" = "protected"
+"hooks/tests/commit-msg.test.sh" = "protected"
+"hooks/tests/pipeline-hooks.test.sh" = "protected"
+"hooks/tests/post-commit.test.sh" = "protected"
 "specs/_template/spec.md" = "protected"
 "specs/README.md" = "owned"

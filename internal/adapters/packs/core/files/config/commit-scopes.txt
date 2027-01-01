@@ -1,0 +1,7 @@
+# Commit scopes allowed by hooks/commit-msg.
+# One scope per line. Lines starting with # are ignored.
+# Folder names directly under apps/ are also accepted.
+contracts
+infra
+docs
+specs

@@ -77,8 +77,9 @@ func TestEndToEndNewCommand(t *testing.T) {
 			}
 		}
 		readme := readFileInDir(t, target, "README.md")
-		if string(readme) != "# demo\n" {
-			t.Fatalf("README.md = %q, want %q", string(readme), "# demo\n")
+		wantReadme := "# demo\n\nEnable the git hooks once per clone: `git config core.hooksPath hooks`.\n"
+		if string(readme) != wantReadme {
+			t.Fatalf("README.md = %q, want %q", string(readme), wantReadme)
 		}
 		lock, err := adapters.DecodeLock(readFileInDir(t, target, ".plinth/lock.toml"))
 		if err != nil {
@@ -90,8 +91,8 @@ func TestEndToEndNewCommand(t *testing.T) {
 		if len(lock.Packs) != 1 || lock.Packs[0].ID != "core" || lock.Packs[0].Version != "dev" {
 			t.Fatalf("Packs = %+v, want core@dev", lock.Packs)
 		}
-		if len(lock.Files) != 21 {
-			t.Fatalf("len(Files) = %d, want 21 (%+v)", len(lock.Files), lock.Files)
+		if len(lock.Files) != 29 {
+			t.Fatalf("len(Files) = %d, want 29 (%+v)", len(lock.Files), lock.Files)
 		}
 		protectedCount := 0
 		classesByPath := make(map[string]string, len(lock.Files))
@@ -104,8 +105,8 @@ func TestEndToEndNewCommand(t *testing.T) {
 				protectedCount++
 			}
 		}
-		if protectedCount != 15 {
-			t.Fatalf("protected file count = %d, want 15", protectedCount)
+		if protectedCount != 23 {
+			t.Fatalf("protected file count = %d, want 23", protectedCount)
 		}
 		if classesByPath[".devsecops/steps/specs-structure.sh"] != "protected" {
 			t.Fatalf(".devsecops/steps/specs-structure.sh class = %q, want protected", classesByPath[".devsecops/steps/specs-structure.sh"])
@@ -138,6 +139,7 @@ func TestEndToEndNewCommand(t *testing.T) {
 			t.Fatalf("agents-parity passed with deleted role file:\n%s", string(brokenOut))
 		}
 		verifySpecsLayout(t, target, work)
+		verifyHooks(t, target, classesByPath)
 	})
 
 	t.Run("core project with owner passes agents-parity", func(t *testing.T) {
@@ -520,5 +522,47 @@ func verifyInvalidFeatureFolders(t *testing.T, target, work string) {
 				}
 			}
 		})
+	}
+}
+
+func verifyHooks(t *testing.T, target string, classesByPath map[string]string) {
+	t.Helper()
+	if classesByPath["config/commit-scopes.txt"] != "protected" {
+		t.Fatalf("config/commit-scopes.txt class = %q, want protected", classesByPath["config/commit-scopes.txt"])
+	}
+	scopesContent := string(readFileInDir(t, target, "config/commit-scopes.txt"))
+	for _, scope := range []string{"contracts", "infra", "docs", "specs"} {
+		if !slices.Contains(strings.Split(scopesContent, "\n"), scope) {
+			t.Errorf("config/commit-scopes.txt missing scope %q", scope)
+		}
+	}
+	scripts := []string{
+		"hooks/commit-msg",
+		"hooks/post-commit",
+		"hooks/pre-commit",
+		"hooks/pre-push",
+		"hooks/tests/commit-msg.test.sh",
+		"hooks/tests/pipeline-hooks.test.sh",
+		"hooks/tests/post-commit.test.sh",
+	}
+	for _, rel := range scripts {
+		if classesByPath[rel] != "protected" {
+			t.Errorf("%s class = %q, want protected", rel, classesByPath[rel])
+		}
+		info, err := os.Stat(filepath.Join(target, rel))
+		if err != nil || info.Mode().Perm() != 0o755 {
+			t.Fatalf("%s stat = %v (err=%v), want 0755", rel, info, err)
+		}
+	}
+	for _, testRel := range []string{
+		"hooks/tests/commit-msg.test.sh",
+		"hooks/tests/pipeline-hooks.test.sh",
+		"hooks/tests/post-commit.test.sh",
+	} {
+		script := filepath.Join(target, testRel)
+		out, err := runBinary(target, "/bin/sh", script).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s failed: %v\n%s", testRel, err, string(out))
+		}
 	}
 }
