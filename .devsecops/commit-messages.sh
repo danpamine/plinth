@@ -28,18 +28,31 @@ commits=$(git rev-list --no-merges --reverse "$base..$head") || {
 message_file=$(mktemp "${TMPDIR:-/tmp}/plinth-commit-message.XXXXXX") || exit 1
 trap 'rm -f "$message_file"' EXIT HUP INT TERM
 
+has_extra_line() {
+  local line non_empty=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ -n $line ]] || continue
+    non_empty=$((non_empty + 1))
+    ((non_empty > 1)) && return 0
+  done <"$1"
+  return 1
+}
+
 failed=0
 count=0
 while IFS= read -r sha; do
   [[ -n $sha ]] || continue
   count=$((count + 1))
   git log -1 --format=%B "$sha" >"$message_file"
-  if ! output=$("$hook" "$message_file" 2>&1); then
-    subject=$(git log -1 --format=%s "$sha")
-    printf 'commit-messages: %s "%s"\n%s\n' "${sha:0:12}" "$subject" \
-      "$output" >&2
-    failed=$((failed + 1))
+  if has_extra_line "$message_file"; then
+    output='[FAIL] commit-msg: commit message must have no body or trailers'
+  elif output=$("$hook" "$message_file" 2>&1); then
+    continue
   fi
+  subject=$(git log -1 --format=%s "$sha")
+  printf 'commit-messages: %s "%s"\n%s\n' "${sha:0:12}" "$subject" \
+    "$output" >&2
+  failed=$((failed + 1))
 done <<<"$commits"
 
 if ((failed)); then
