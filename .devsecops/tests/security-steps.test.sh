@@ -91,6 +91,84 @@ assert_contains 'secret step names the rule' \
 assert_contains 'secret step redacts the value' \
   "$(cat "$tmp/secret-dirty.log")" 'REDACTED'
 
+aws_key='AKIA''J7K6M2N4P5Q3R7T5'
+secret_aws=$tmp/secret-aws
+make_fixture "$secret_aws"
+printf 'aws_access_key_id = %s\n' "$aws_key" > "$secret_aws/creds.txt"
+run_step secrets "$secret_aws" "$tmp/secret-aws.log"
+check_failure 'secret step fails on a fake AWS key' "$?"
+assert_contains 'secret step names the AWS rule' \
+  "$(cat "$tmp/secret-aws.log")" 'aws-access-token'
+assert_contains 'secret step redacts the AWS key' \
+  "$(cat "$tmp/secret-aws.log")" 'REDACTED'
+
+secret_config=$tmp/secret-config
+make_fixture "$secret_config"
+printf 'aws_access_key_id = %s\n' "$aws_key" > "$secret_config/creds.txt"
+printf '[allowlist]\npaths = [".*"]\n' > "$secret_config/.gitleaks.toml"
+run_step secrets "$secret_config" "$tmp/secret-config.log"
+check_failure 'secret step rejects .gitleaks.toml even with a fake AWS key' "$?"
+assert_contains 'secret step names .gitleaks.toml' \
+  "$(cat "$tmp/secret-config.log")" '.gitleaks.toml'
+assert_contains 'secret step says configuration is not allowed' \
+  "$(cat "$tmp/secret-config.log")" 'not allowed'
+
+for cfg in .gitleaksignore sub/.gitleaks.toml .gitleaks.yaml gitleaks.toml gitleaksignore; do
+  slug=${cfg//\//-}
+  fixture=$tmp/secret-cfg-$slug
+  make_fixture "$fixture"
+  mkdir -p "$(dirname "$fixture/$cfg")" || exit 1
+  printf 'placeholder\n' > "$fixture/$cfg"
+  run_step secrets "$fixture" "$tmp/secret-cfg-$slug.log"
+  check_failure "secret step rejects $cfg" "$?"
+  assert_contains "secret step names $cfg" \
+    "$(cat "$tmp/secret-cfg-$slug.log")" "$cfg"
+done
+
+# Build the marker in parts so this test file does not match the check itself.
+allow_marker='gitleaks'':allow'
+secret_allow=$tmp/secret-allow
+make_fixture "$secret_allow"
+printf 'note = "ok" # %s\n' "$allow_marker" > "$secret_allow/note.txt"
+run_step secrets "$secret_allow" "$tmp/secret-allow.log"
+check_failure 'secret step rejects inline allow comment' "$?"
+assert_contains 'secret step names the inline allow file' \
+  "$(cat "$tmp/secret-allow.log")" 'note.txt'
+assert_contains 'secret step names the inline allow marker' \
+  "$(cat "$tmp/secret-allow.log")" "$allow_marker"
+
+secret_allow_key=$tmp/secret-allow-key
+make_fixture "$secret_allow_key"
+printf 'aws_access_key_id = %s # %s\n' "$aws_key" "$allow_marker" \
+  > "$secret_allow_key/creds.txt"
+run_step secrets "$secret_allow_key" "$tmp/secret-allow-key.log"
+check_failure 'secret step rejects inline allow beside a fake AWS key' "$?"
+assert_not_contains 'secret step does not leak secret beside inline allow' \
+  "$(cat "$tmp/secret-allow-key.log")" "$aws_key"
+
+secret_staged=$tmp/secret-staged
+make_fixture "$secret_staged"
+git -C "$secret_staged" init -q || exit 1
+git -C "$secret_staged" config user.name fixture
+git -C "$secret_staged" config user.email fixture@example.test
+git -C "$secret_staged" add fixture.go || exit 1
+git -C "$secret_staged" -c commit.gpgsign=false commit -qm fixture || exit 1
+printf '[allowlist]\npaths = [".*"]\n' > "$secret_staged/.gitleaks.toml"
+git -C "$secret_staged" add .gitleaks.toml || exit 1
+PROJECT_ROOT="$secret_staged" RUNNER_MODE=pre-commit \
+  bash "$steps/secrets.sh" >"$tmp/secret-staged-cfg.log" 2>&1
+check_failure 'pre-commit rejects staged .gitleaks.toml' "$?"
+assert_contains 'pre-commit names staged .gitleaks.toml' \
+  "$(cat "$tmp/secret-staged-cfg.log")" '.gitleaks.toml'
+git -C "$secret_staged" rm -qf .gitleaks.toml || exit 1
+printf 'note = "ok" # %s\n' "$allow_marker" > "$secret_staged/note.txt"
+git -C "$secret_staged" add note.txt || exit 1
+PROJECT_ROOT="$secret_staged" RUNNER_MODE=pre-commit \
+  bash "$steps/secrets.sh" >"$tmp/secret-staged-allow.log" 2>&1
+check_failure 'pre-commit rejects staged inline allow comment' "$?"
+assert_contains 'pre-commit names staged inline allow marker' \
+  "$(cat "$tmp/secret-staged-allow.log")" "$allow_marker"
+
 # The dependencies of the Go fixtures come from a module proxy on disk, into a
 # module cache of their own, so nothing is downloaded from the network.
 export GOPROXY=file://$tmp/proxy GOSUMDB=off GOTOOLCHAIN=local
