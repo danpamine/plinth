@@ -2,8 +2,9 @@
 # Pipeline step: scan for secrets. Findings are redacted; a missing scanner
 # is a failure, never a silent pass. Scanner configuration files and inline
 # allow comments are rejected. In pre-commit only the staged content is
-# scanned (the index version, not the working tree); pre-push and ci scan
-# the whole working tree.
+# scanned (the index version, not the working tree); pre-push scans the
+# working tree; ci scans the working tree and the commits from the scan base
+# to HEAD.
 set -u -o pipefail
 root=${PROJECT_ROOT:?PROJECT_ROOT is not set}
 if ! command -v gitleaks >/dev/null 2>&1; then
@@ -45,16 +46,52 @@ scan() {
     --report-format json --report-path - .
 }
 
-if [[ ${RUNNER_MODE:-} != pre-commit ]]; then
+scan_base() {
+  local base=${GUARD_BASE:-${PIPELINE_BASE:-}}
+  if [[ -z $base ]]; then
+    if [[ -n ${GITHUB_BASE_REF:-} ]] &&
+      git rev-parse --verify --quiet "origin/$GITHUB_BASE_REF" >/dev/null; then
+      base="origin/$GITHUB_BASE_REF"
+    elif git rev-parse --verify --quiet origin/main >/dev/null; then
+      base=origin/main
+    elif git rev-parse --verify --quiet '@{upstream}' >/dev/null; then
+      base='@{upstream}'
+    else
+      printf 'secrets: cannot determine the scan base; set GUARD_BASE\n' >&2
+      exit 1
+    fi
+  fi
+  git rev-parse --verify "$base^{commit}" 2>/dev/null || {
+    printf 'secrets: invalid scan base: %s\n' "$base" >&2
+    exit 1
+  }
+}
+
+scan_history() {
+  local base_commit
+  base_commit=$(scan_base) || exit 1
+  unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+  gitleaks git --no-banner --redact --ignore-gitleaks-allow \
+    --report-format json --report-path - \
+    --log-opts="$base_commit..HEAD" .
+}
+
+if [[ ${RUNNER_MODE:-} == pre-commit ]]; then
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-secrets.XXXXXX") || exit 1
+  trap 'rm -rf "$tmp"' EXIT
+  if ! staged_export "$tmp"; then
+    printf 'secrets: cannot export the staged files\n' >&2
+    exit 1
+  fi
+  cd "$tmp" || exit 1
   scan
   exit $?
 fi
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-secrets.XXXXXX") || exit 1
-trap 'rm -rf "$tmp"' EXIT
-if ! staged_export "$tmp"; then
-  printf 'secrets: cannot export the staged files\n' >&2
-  exit 1
+if [[ ${RUNNER_MODE:-} == ci ]]; then
+  scan || exit $?
+  scan_history
+  exit $?
 fi
-cd "$tmp" || exit 1
+
 scan
