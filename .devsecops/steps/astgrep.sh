@@ -70,23 +70,19 @@ fi
 
 ast-grep test --config "$config" --skip-snapshot-tests || exit 1
 ignore_marker='ast-grep''-ignore'
-if [[ -d cmd || -d internal || -d .github/workflows ]]; then
-  suppressions=$(
-    find . -path './.git' -prune -o -type f \
-      \( -name '*.go' -o -name '*.sh' -o -name '*.yml' -o -name '*.yaml' \
-         -o -path './hooks/*' \) \
-      -exec grep -HanF "$ignore_marker" {} +
-  )
-  if [[ -n $suppressions ]]; then
-    printf '%s\n' "$suppressions" >&2
-    printf 'astgrep: %s is not allowed\n' "$ignore_marker" >&2
-    exit 1
-  fi
-  # Hidden directories are skipped by default; workflows live in .github.
-  ast-grep scan --config "$config" \
-    --no-ignore hidden --no-ignore dot --no-ignore exclude \
-    --no-ignore global --no-ignore parent --no-ignore vcs \
-    --globs '!.git' . || exit 1
-else
-  printf 'astgrep: nothing to scan\n'
+suppressions=$(
+  find . -path './.git' -prune -o -type f \
+    \( -name '*.go' -o -name '*.sh' -o -name '*.yml' -o -name '*.yaml' \
+       -o -path './hooks/*' \) \
+    -exec grep -HanF "$ignore_marker" {} +
+)
+if [[ -n $suppressions ]]; then
+  printf '%s\n' "$suppressions" >&2
+  printf 'astgrep: %s is not allowed\n' "$ignore_marker" >&2
+  exit 1
 fi
+# Hidden directories are skipped by default; workflows live in .github.
+ast-grep scan --config "$config" \
+  --no-ignore hidden --no-ignore dot --no-ignore exclude \
+  --no-ignore global --no-ignore parent --no-ignore vcs \
+  --globs '!.git' . || exit 1
