@@ -793,5 +793,58 @@ ln -s HEAD "$symlink_git/.git/custom-link" || exit 1
 run_astgrep_step "$symlink_git" "$tmp/symlink-git.log"
 check 'symlink inside .git passes' "$?" '0'
 
+pre_commit_sh_no_dirs=$tmp/pre-commit-sh-no-dirs
+init_go_fixture "$pre_commit_sh_no_dirs"
+write_named_rule_and_test "$pre_commit_sh_no_dirs" shell-needs-strict-mode
+(cd "$pre_commit_sh_no_dirs" && git add config &&
+  git commit -q -m 'add shell strict mode rule')
+mkdir -p "$pre_commit_sh_no_dirs/scripts" || exit 1
+printf '#!/usr/bin/env bash\necho hi\n' > "$pre_commit_sh_no_dirs/scripts/bad.sh"
+(cd "$pre_commit_sh_no_dirs" && git add scripts/bad.sh)
+run_step_in_mode "$pre_commit_sh_no_dirs" pre-commit \
+  "$tmp/pre-commit-sh-no-dirs.log"
+rc=$?
+check_failure 'staged shell script without strict mode fails in pre-commit' "$rc"
+total=$((total + 1))
+if [ "$rc" -ne 10 ]; then
+  printf '[ OK ] staged shell script without strict mode is not skipped\n'
+else
+  printf '[FAIL] staged shell script without strict mode is not skipped: exited 10\n'
+  failures=$((failures + 1))
+fi
+assert_contains 'staged shell script failure names the rule' \
+  "$(cat "$tmp/pre-commit-sh-no-dirs.log")" 'error[shell-needs-strict-mode]'
+assert_not_contains 'staged shell script failure does not print SKIP' \
+  "$(cat "$tmp/pre-commit-sh-no-dirs.log")" 'SKIP'
+assert_not_contains 'staged shell script failure does not print nothing to scan' \
+  "$(cat "$tmp/pre-commit-sh-no-dirs.log")" 'nothing to scan'
+
+pre_commit_hook_no_dirs=$tmp/pre-commit-hook-no-dirs
+init_go_fixture "$pre_commit_hook_no_dirs"
+write_named_rule_and_test "$pre_commit_hook_no_dirs" shell-needs-strict-mode
+(cd "$pre_commit_hook_no_dirs" && git add config &&
+  git commit -q -m 'add shell strict mode rule')
+mkdir -p "$pre_commit_hook_no_dirs/hooks" || exit 1
+printf '#!/usr/bin/env bash\n# %s\nset -u -o pipefail\n' "$ignore_marker" \
+  > "$pre_commit_hook_no_dirs/hooks/pre-commit"
+(cd "$pre_commit_hook_no_dirs" && git add hooks/pre-commit)
+run_step_in_mode "$pre_commit_hook_no_dirs" pre-commit \
+  "$tmp/pre-commit-hook-no-dirs.log"
+rc=$?
+check_failure 'staged hook without code dirs runs and fails in pre-commit' "$rc"
+total=$((total + 1))
+if [ "$rc" -ne 10 ]; then
+  printf '[ OK ] staged hook without code dirs is not skipped\n'
+else
+  printf '[FAIL] staged hook without code dirs is not skipped: exited 10\n'
+  failures=$((failures + 1))
+fi
+assert_contains 'staged hook without code dirs names the directive' \
+  "$(cat "$tmp/pre-commit-hook-no-dirs.log")" "$ignore_marker"
+assert_not_contains 'staged hook without code dirs does not print SKIP' \
+  "$(cat "$tmp/pre-commit-hook-no-dirs.log")" 'SKIP'
+assert_not_contains 'staged hook without code dirs does not print nothing to scan' \
+  "$(cat "$tmp/pre-commit-hook-no-dirs.log")" 'nothing to scan'
+
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
