@@ -159,7 +159,8 @@ run_step() {
   : > "$tmp/calls"
   out=$(
     cd "$repo" || exit 1
-    PATH="$bin:$PATH" PROJECT_ROOT="$repo" RUNNER_MODE=$mode \
+    env -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF \
+      PATH="$bin:$PATH" PROJECT_ROOT="$repo" RUNNER_MODE="$mode" \
       STUB_CALLS="$tmp/calls" bash "$root/.devsecops/steps/$step.sh" 2>&1
   )
   rc=$?
@@ -211,8 +212,17 @@ calls=$(cat "$tmp/calls")
 assert_contains 'pre-push scans the working tree' "$calls" \
   'file untracked.txt=never-added'
 assert_contains 'pre-push scans committed files' "$calls" 'file base.txt=base'
-check 'ci scans the same as pre-push' \
+check 'ci fails when no scan base is set' \
+  "$(run_step "$repo" ci secrets)" '1|secrets: cannot determine the scan base; set GUARD_BASE'
+base_sha=$(git -C "$repo" rev-parse HEAD) || exit 1
+git -C "$repo" update-ref refs/remotes/origin/main "$base_sha" || exit 1
+check 'ci passes with a scan base' \
   "$(run_step "$repo" ci secrets)" '0|'
+calls=$(cat "$tmp/calls")
+assert_contains 'ci scans the working tree' "$calls" \
+  'file untracked.txt=never-added'
+assert_contains 'ci scans git history from base to HEAD' "$calls" \
+  "gitleaks git --no-banner --redact --ignore-gitleaks-allow --report-format json --report-path - --log-opts=$base_sha..HEAD ."
 
 repo=$(new_repo astgrep)
 mkdir -p "$repo/.devsecops/lib" "$repo/config/ast-grep/rules" \

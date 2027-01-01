@@ -169,6 +169,93 @@ check_failure 'pre-commit rejects staged inline allow comment' "$?"
 assert_contains 'pre-commit names staged inline allow marker' \
   "$(cat "$tmp/secret-staged-allow.log")" "$allow_marker"
 
+init_secret_repo() {
+  local dir=$1
+  make_fixture "$dir"
+  git -C "$dir" init -q || exit 1
+  git -C "$dir" config user.name fixture
+  git -C "$dir" config user.email fixture@example.test
+  git -C "$dir" add fixture.go || exit 1
+  git -C "$dir" -c commit.gpgsign=false commit -qm base || exit 1
+}
+
+run_secrets_ci() {
+  local dir=$1 log=$2
+  shift 2
+  env "$@" PROJECT_ROOT="$dir" RUNNER_MODE=ci \
+    bash "$steps/secrets.sh" >"$log" 2>&1
+}
+
+secret_hist_dirty=$tmp/secret-hist-dirty
+init_secret_repo "$secret_hist_dirty"
+hist_dirty_base=$(git -C "$secret_hist_dirty" rev-parse HEAD) || exit 1
+printf 'aws_access_key_id = %s\n' "$aws_key" > "$secret_hist_dirty/creds.txt"
+git -C "$secret_hist_dirty" add creds.txt || exit 1
+git -C "$secret_hist_dirty" -c commit.gpgsign=false commit -qm add-key || exit 1
+git -C "$secret_hist_dirty" rm -qf creds.txt || exit 1
+git -C "$secret_hist_dirty" -c commit.gpgsign=false commit -qm remove-key || exit 1
+run_secrets_ci "$secret_hist_dirty" "$tmp/secret-hist-dirty.log" \
+  "GUARD_BASE=$hist_dirty_base"
+check_failure 'ci rejects a fake key removed in the next commit' "$?"
+assert_contains 'ci history scan names the AWS rule' \
+  "$(cat "$tmp/secret-hist-dirty.log")" 'aws-access-token'
+assert_contains 'ci history scan redacts the AWS key' \
+  "$(cat "$tmp/secret-hist-dirty.log")" 'REDACTED'
+assert_not_contains 'ci history scan does not leak the AWS key' \
+  "$(cat "$tmp/secret-hist-dirty.log")" "$aws_key"
+
+secret_hist_allow=$tmp/secret-hist-allow
+init_secret_repo "$secret_hist_allow"
+hist_allow_base=$(git -C "$secret_hist_allow" rev-parse HEAD) || exit 1
+printf 'aws_access_key_id = %s # %s\n' "$aws_key" "$allow_marker" \
+  > "$secret_hist_allow/creds.txt"
+git -C "$secret_hist_allow" add creds.txt || exit 1
+git -C "$secret_hist_allow" -c commit.gpgsign=false commit -qm add-allow || exit 1
+git -C "$secret_hist_allow" rm -qf creds.txt || exit 1
+git -C "$secret_hist_allow" -c commit.gpgsign=false commit -qm remove-allow || exit 1
+run_secrets_ci "$secret_hist_allow" "$tmp/secret-hist-allow.log" \
+  "GUARD_BASE=$hist_allow_base"
+check_failure 'ci rejects a removed fake key with inline allow' "$?"
+assert_not_contains 'ci history scan does not leak inline-allowed key' \
+  "$(cat "$tmp/secret-hist-allow.log")" "$aws_key"
+
+secret_hist_clean=$tmp/secret-hist-clean
+init_secret_repo "$secret_hist_clean"
+hist_clean_base=$(git -C "$secret_hist_clean" rev-parse HEAD) || exit 1
+printf 'clean change\n' > "$secret_hist_clean/clean.txt"
+git -C "$secret_hist_clean" add clean.txt || exit 1
+git -C "$secret_hist_clean" -c commit.gpgsign=false commit -qm clean || exit 1
+git -C "$secret_hist_clean" rm -qf clean.txt || exit 1
+git -C "$secret_hist_clean" -c commit.gpgsign=false commit -qm remove-clean || exit 1
+run_secrets_ci "$secret_hist_clean" "$tmp/secret-hist-clean.log" \
+  "GUARD_BASE=$hist_clean_base"
+check 'ci passes on a branch with no secret in any commit' "$?" '0'
+
+git -C "$secret_hist_dirty" update-ref refs/remotes/origin/main "$hist_dirty_base" || exit 1
+run_secrets_ci "$secret_hist_dirty" "$tmp/secret-hist-origin.log" \
+  -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF
+check_failure 'ci falls back to origin/main when GUARD_BASE is unset' "$?"
+
+secret_hist_nobase=$tmp/secret-hist-nobase
+init_secret_repo "$secret_hist_nobase"
+run_secrets_ci "$secret_hist_nobase" "$tmp/secret-hist-nobase.log" \
+  -u GUARD_BASE -u PIPELINE_BASE -u GITHUB_BASE_REF
+check_failure 'ci fails when no scan base can be determined' "$?"
+assert_contains 'ci missing base error mentions GUARD_BASE' \
+  "$(cat "$tmp/secret-hist-nobase.log")" 'GUARD_BASE'
+
+run_secrets_ci "$secret_hist_nobase" "$tmp/secret-hist-badbase.log" \
+  GUARD_BASE=no-such-commit
+check_failure 'ci fails on an invalid GUARD_BASE' "$?"
+assert_contains 'ci invalid base error mentions invalid scan base' \
+  "$(cat "$tmp/secret-hist-badbase.log")" 'invalid scan base'
+
+printf 'staged clean\n' > "$secret_hist_dirty/clean.txt"
+git -C "$secret_hist_dirty" add clean.txt || exit 1
+PROJECT_ROOT="$secret_hist_dirty" RUNNER_MODE=pre-commit \
+  bash "$steps/secrets.sh" >"$tmp/secret-hist-precommit.log" 2>&1
+check 'pre-commit ignores a removed secret in history' "$?" '0'
+
 # The dependencies of the Go fixtures come from a module proxy on disk, into a
 # module cache of their own, so nothing is downloaded from the network.
 export GOPROXY=file://$tmp/proxy GOSUMDB=off GOTOOLCHAIN=local
