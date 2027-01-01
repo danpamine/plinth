@@ -7,35 +7,47 @@ files:
 rule:
   any:
     - all:
-        - kind: block_mapping
+        - any:
+            - kind: block_mapping
+            - kind: flow_mapping
         - not:
             inside:
-              kind: block_mapping_pair
+              any:
+                - kind: block_mapping_pair
+                - kind: flow_pair
               stopBy: end
         - not:
             has:
-              kind: block_mapping_pair
+              any:
+                - kind: block_mapping_pair
+                - kind: flow_pair
               has:
                 field: key
-                regex: '^permissions$'
+                regex: '^("permissions"|''permissions''|permissions)$'
     - all:
-        - kind: block_mapping_pair
+        - any:
+            - kind: block_mapping_pair
+            - kind: flow_pair
         - has:
             field: key
-            regex: '^permissions$'
+            regex: '^("permissions"|''permissions''|permissions)$'
         - not:
             inside:
-              kind: block_mapping_pair
+              any:
+                - kind: block_mapping_pair
+                - kind: flow_pair
               stopBy: end
         - any:
             - has:
                 field: value
-                regex: '^write-all$'
+                regex: '^("write-all"|''write-all''|write-all)$'
             - has:
                 field: value
                 has:
-                  kind: block_mapping_pair
+                  any:
+                    - kind: block_mapping_pair
+                    - kind: flow_pair
                   stopBy: end
                   has:
                     field: value
-                    regex: '^write$'
+                    regex: '^("write"|''write''|write)$'

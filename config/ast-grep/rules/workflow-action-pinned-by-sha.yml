@@ -5,15 +5,24 @@ message: 'Pin every `uses:` by a full 40-character commit SHA.'
 files:
   - '.github/workflows/**'
 rule:
-  kind: block_mapping_pair
-  has:
-    field: key
-    regex: '^uses$'
   all:
+    - any:
+        - kind: block_mapping_pair
+        - kind: flow_pair
+    - has:
+        field: key
+        regex: '^("uses"|''uses''|uses)$'
     - has:
         field: value
         regex: '.'
     - not:
-        has:
-          field: value
-          regex: '^(\./|docker://\S+@sha256:[0-9a-f]{64}$|[^@\s]+@[0-9a-f]{40}$)'
+        any:
+          - has:
+              field: value
+              regex: '^(\./|docker://\S+@sha256:[0-9a-f]{64}$|[^@"''\s]+@[0-9a-f]{40}$)'
+          - has:
+              field: value
+              regex: '^"(\./[^"]*|docker://[^\s"]+@sha256:[0-9a-f]{64}|[^@"\s]+@[0-9a-f]{40})"$'
+          - has:
+              field: value
+              regex: '^''(\./[^'']*|docker://[^\s'']+@sha256:[0-9a-f]{64}|[^@''\s]+@[0-9a-f]{40})''$'
