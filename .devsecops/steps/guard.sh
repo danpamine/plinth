@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Pipeline step: protected files require a commit signed by an allowed key.
 # Signatures are checked against the allowed_signers snapshot in the guard
-# base, so a commit cannot authorize its own key. The working-tree file is
+# base, so a commit cannot authorize its own key. Only SSH signatures are
+# accepted; OpenPGP and X.509 are disabled. The working-tree file is
 # never read: a base without allowed_signers fails. With --signer-key it prints
 # the allowed_signers line for a public key file.
 # A two-parent merge is compared against `git merge-tree --write-tree` of its
@@ -119,7 +120,8 @@ while IFS= read -r commit; do
       -- "${protected[@]}") || fail "cannot inspect commit $commit"
   fi
   [[ -n $changed ]] || continue
-  if ! git -c gpg.ssh.allowedSignersFile="$allowed" \
+  if ! git -c gpg.openpgp.program=false -c gpg.x509.program=false \
+    -c gpg.ssh.allowedSignersFile="$allowed" \
     verify-commit --raw "$commit" >/dev/null 2>&1; then
     printf 'guard: unsigned or untrusted commit %s touches protected files\n' \
       "${commit:0:12}" >&2

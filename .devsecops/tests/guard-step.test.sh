@@ -9,7 +9,13 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
 step=$root/.devsecops/steps/guard.sh
 allowed=$root/allowed_signers
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/plinth-guard.XXXXXX") || exit 1
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cleanup() {
+  if [[ -d $tmp/gnupg ]]; then
+    GNUPGHOME="$tmp/gnupg" gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+  fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT HUP INT TERM
 
 failures=0
 total=0
@@ -190,6 +196,32 @@ rc=$?
 check_failure 'wrongly signed protected change fails the guard' "$rc"
 assert_contains 'wrong signer is reported' \
   "$(cat "$tmp/wrong.log")" 'unsigned or untrusted'
+
+gpghome=$tmp/gnupg
+mkdir -m 700 "$gpghome" || exit 1
+GNUPGHOME="$gpghome" gpg --batch --pinentry-mode loopback --passphrase '' \
+  --quick-gen-key 'Other <other@example.com>' ed25519 sign never \
+  >/dev/null 2>&1 || exit 1
+pgp_fpr=$(GNUPGHOME="$gpghome" gpg --with-colons --list-secret-keys |
+  awk -F: '$1 == "fpr" { print $10; exit }')
+[[ -n $pgp_fpr ]] || exit 1
+
+openpgp=$tmp/openpgp
+openpgp_base=$(make_repo "$openpgp")
+printf 'changed\n' > "$openpgp/AGENTS.md" || exit 1
+git -C "$openpgp" add AGENTS.md || exit 1
+GNUPGHOME="$gpghome" GIT_CONFIG_GLOBAL=/dev/null git -C "$openpgp" \
+  -c gpg.format=openpgp -c user.signingkey="$pgp_fpr" commit -q -S \
+  -m 'docs(agents): openpgp signed change' || exit 1
+GNUPGHOME="$gpghome" GIT_CONFIG_GLOBAL=/dev/null git -C "$openpgp" \
+  verify-commit HEAD >/dev/null 2>&1
+check 'OpenPGP fixture commit is trusted by the local keyring' "$?" '0'
+GNUPGHOME="$gpghome" PROJECT_ROOT="$openpgp" GUARD_BASE="$openpgp_base" \
+  bash "$step" > "$tmp/openpgp.log" 2>&1
+rc=$?
+check_failure 'OpenPGP-signed protected change fails the guard' "$rc"
+assert_contains 'OpenPGP signer is reported' \
+  "$(cat "$tmp/openpgp.log")" 'unsigned or untrusted'
 
 commit_nested() {
   local dir=$1 kind=$2 path=$3
