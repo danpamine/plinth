@@ -92,6 +92,47 @@ commit "$body" 'fix(app): fix another thing' 'A body paragraph.'
 expect_fail 'a commit with a body fails and is named' "$body" \
   'fix(app): fix another thing'
 
+hash_body=$tmp/hash-body
+new_fixture "$hash_body"
+git -C "$hash_body" switch -q -c topic
+commit "$hash_body" 'feat(cli): add one thing' '# hidden body'
+expect_fail 'a commit with a # body fails and is named' "$hash_body" \
+  'feat(cli): add one thing'
+
+second_line=$tmp/second-line
+new_fixture "$second_line"
+git -C "$second_line" switch -q -c topic
+commit "$second_line" $'feat(cli): add one thing\n# second line'
+expect_fail 'a commit with a second non-empty # line fails' "$second_line" \
+  'feat(cli): add one thing'
+
+leading_hash=$tmp/leading-hash
+new_fixture "$leading_hash"
+git -C "$leading_hash" switch -q -c topic
+commit "$leading_hash" $'# leading comment\nfeat(cli): add one thing'
+expect_fail 'a commit with a leading # line fails' "$leading_hash" \
+  '# leading comment'
+
+whitespace_body=$tmp/whitespace-body
+new_fixture "$whitespace_body"
+git -C "$whitespace_body" switch -q -c topic
+git -C "$whitespace_body" -c user.name=fixture \
+  -c user.email=fixture@example.invalid -c commit.gpgsign=false \
+  commit -q --allow-empty --no-verify --cleanup=verbatim \
+  -m $'feat(cli): add one thing\n\n   ' || exit 1
+expect_fail 'a commit with a whitespace-only body line fails' \
+  "$whitespace_body" 'feat(cli): add one thing'
+
+summary_blank=$tmp/summary-blank
+new_fixture "$summary_blank"
+git -C "$summary_blank" switch -q -c topic
+git -C "$summary_blank" -c user.name=fixture \
+  -c user.email=fixture@example.invalid -c commit.gpgsign=false \
+  commit -q --allow-empty --no-verify --cleanup=verbatim \
+  -m $'feat(cli): add one thing\n\n' || exit 1
+expect_pass 'a summary-only commit with trailing blank lines passes' \
+  "$summary_blank"
+
 trailer=$tmp/trailer
 new_fixture "$trailer"
 git -C "$trailer" switch -q -c topic
