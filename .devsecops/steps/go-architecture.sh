@@ -151,6 +151,15 @@ func check(root string) error {
 		return err
 	}
 	var violations, loadErrors []string
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return fmt.Errorf("read the module root: %w", err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".go") {
+			violations = append(violations, ".: "+entry.Name()+" is a Go file in the module root")
+		}
+	}
 	seen := map[string]bool{}
 	for _, found := range packages {
 		module := found.Module.Path
@@ -161,14 +170,11 @@ func check(root string) error {
 		if found.Error != nil {
 			loadErrors = append(loadErrors, dir+": "+found.Error.Err)
 		}
+		if dir == "." {
+			continue
+		}
 		for _, file := range found.IgnoredGoFiles {
 			violations = append(violations, dir+": "+file+" is excluded from the build")
-		}
-		if dir == "." {
-			if len(found.Imports) != 0 {
-				violations = append(violations, ". holds code outside the table")
-			}
-			continue
 		}
 		entry, listed := rules[dir]
 		if !listed {

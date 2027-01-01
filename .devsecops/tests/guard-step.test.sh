@@ -245,7 +245,7 @@ for nested in cmd/plinth/AGENTS.md cmd/plinth/CLAUDE.md \
   apps/web/deep/.claude/agents/x.md apps/web/deep/AGENTS.md \
   .agents/agents/x.md apps/web/deep/.agents/rules/x.md \
   LICENSE OUTPUT-LICENSE.md CONTRIBUTING.md SECURITY.md .golangci.yml \
-  tests/agents-parity.test.sh architecture_test.go; do
+  tests/agents-parity.test.sh; do
   n=$((n + 1))
   dir=$tmp/nested-unsigned-$n
   nested_base=$(make_repo "$dir")
@@ -293,26 +293,23 @@ commit_delete() {
   esac
 }
 
-d=0
-for test_path in tests/agents-parity.test.sh architecture_test.go; do
-  d=$((d + 1))
-  dir=$tmp/delete-unsigned-$d
-  delete_base=$(make_repo_with_file "$dir" "$test_path")
-  commit_delete "$dir" unsigned "$test_path"
-  run_guard "$dir" "$delete_base" "$tmp/delete-unsigned-$d.log"
-  rc=$?
-  check_failure "an unsigned deletion of $test_path fails the guard" "$rc"
-  assert_contains "an unsigned deletion of $test_path is reported" \
-    "$(cat "$tmp/delete-unsigned-$d.log")" 'unsigned or untrusted'
-  assert_contains "an unsigned deletion of $test_path is named" \
-    "$(cat "$tmp/delete-unsigned-$d.log")" "$test_path"
+test_path=tests/agents-parity.test.sh
+dir=$tmp/delete-unsigned
+delete_base=$(make_repo_with_file "$dir" "$test_path")
+commit_delete "$dir" unsigned "$test_path"
+run_guard "$dir" "$delete_base" "$tmp/delete-unsigned.log"
+rc=$?
+check_failure "an unsigned deletion of $test_path fails the guard" "$rc"
+assert_contains "an unsigned deletion of $test_path is reported" \
+  "$(cat "$tmp/delete-unsigned.log")" 'unsigned or untrusted'
+assert_contains "an unsigned deletion of $test_path is named" \
+  "$(cat "$tmp/delete-unsigned.log")" "$test_path"
 
-  dir=$tmp/delete-signed-$d
-  delete_base=$(make_repo_with_file "$dir" "$test_path")
-  commit_delete "$dir" signed "$test_path"
-  run_guard "$dir" "$delete_base" "$tmp/delete-signed-$d.log"
-  check "a signed deletion of $test_path passes the guard" "$?" '0'
-done
+dir=$tmp/delete-signed
+delete_base=$(make_repo_with_file "$dir" "$test_path")
+commit_delete "$dir" signed "$test_path"
+run_guard "$dir" "$delete_base" "$tmp/delete-signed.log"
+check "a signed deletion of $test_path passes the guard" "$?" '0'
 
 other_test=$tmp/other-test
 other_test_base=$(make_repo "$other_test")

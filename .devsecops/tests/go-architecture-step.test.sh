@@ -108,9 +108,11 @@ done
 run_step "$tmp/allowed"
 check 'fixture with allowed edges passes' "$status" '0'
 
+edge_wants=()
 edge_case() {
   local name=$1 file=$2 pkg=$3 alias=$4 imported=$5 want=$6
   local id=edge-${name//[^a-zA-Z0-9]/-}
+  edge_wants+=("$want")
   module "$id"
   if [[ $imported == internal/* ]]; then
     imported="plinth/$imported"
@@ -150,7 +152,69 @@ edge_case 'file behind a build tag' internal/domain/bad_windows.go domain _ \
 edge_case 'package outside the table' internal/extra/extra.go extra '' \
   strings 'internal/extra is not in the table'
 edge_case 'root package imports' root.go plinth_root '' strings \
-  '. holds code outside the table'
+  'root.go'
+edge_case 'root file without import' root.go plinth '' '' \
+  'root.go'
+edge_case 'root test file without import' root_test.go plinth_test '' '' \
+  'root_test.go'
+edge_case 'root test file with forbidden import' root_test.go plinth_test _ \
+  internal/adapters 'root_test.go'
+edge_case 'root file behind a build tag' root_windows.go plinth '' '' \
+  'root_windows.go'
+
+missing_fixture_dirs() {
+  local table=$1
+  local line dir want covered found=0 in_entry=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line#"${line%%[![:space:]]*}"}
+    line=${line%"${line##*[![:space:]]}"}
+    if [[ -z $line || $line == '#'* ]]; then
+      continue
+    fi
+    if [[ $line == '[['* ]]; then
+      if [[ $line == '[[go_package]]' ]]; then
+        in_entry=1
+      else
+        in_entry=0
+      fi
+      continue
+    fi
+    [[ $in_entry -eq 1 ]] || continue
+    [[ $line =~ ^dir[[:space:]]*=[[:space:]]*\"([^\"]+)\"$ ]] || continue
+    found=1
+    dir=${BASH_REMATCH[1]}
+    covered=0
+    for want in "${edge_wants[@]}"; do
+      if [[ $want == "$dir -> "* ]]; then
+        covered=1
+        break
+      fi
+    done
+    if [[ $covered -eq 0 ]]; then
+      printf '%s\n' "$dir"
+    fi
+  done <"$table"
+  [[ $found -eq 1 ]]
+}
+
+check_table_fixtures() {
+  local label=$1 table=$2
+  local missing
+  if ! missing=$(missing_fixture_dirs "$table"); then
+    total=$((total + 1))
+    printf '[FAIL] %s: table has no go_package entry\n' "$label"
+    failures=$((failures + 1))
+    return 1
+  fi
+  check "$label" "$missing" ''
+}
+
+check_table_fixtures 'every table entry has a forbidden-edge fixture' \
+  "$root/$table_file"
+
+module broken-pkg
+write broken-pkg internal/domain/other.go $'package other\n'
+fails 'package that does not load' broken-pkg 'packages do not load'
 
 module missing-pkg
 rm -rf "$tmp/missing-pkg/internal/testkit"
@@ -194,7 +258,7 @@ bypass_fixture() {
   module "$id"
   write "$id" cmd/plinth/bad.go \
     "$(source_file main _ plinth/internal/app)"$'\n'
-  write "$id" architecture_test.go $'package plinth_test\n\nimport "testing"\n\nfunc TestModuleHasOnlyAllowedImports(t *testing.T) {}\n'
+  write "$id" arch_test.go $'package plinth_test\n\nimport "testing"\n\nfunc TestModuleHasOnlyAllowedImports(t *testing.T) {}\n'
   cat >"$tmp/$id/bypass_test.go" <<EOF || exit 1
 package plinth_test
 
