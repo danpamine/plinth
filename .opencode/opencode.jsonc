@@ -17,6 +17,8 @@
     { "action": "edit", "resource": "OUTPUT-LICENSE.md", "effect": "ask" },
     { "action": "edit", "resource": "CONTRIBUTING.md", "effect": "ask" },
     { "action": "edit", "resource": "SECURITY.md", "effect": "ask" },
+    { "action": "edit", "resource": "tests/agents-parity.test.sh", "effect": "ask" },
+    { "action": "edit", "resource": "architecture_test.go", "effect": "ask" },
     { "action": "shell", "resource": "git commit *--no-verify*", "effect": "deny" },
     { "action": "shell", "resource": "git commit -n *", "effect": "deny" },
     { "action": "shell", "resource": "git commit * -n *", "effect": "deny" },

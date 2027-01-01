@@ -119,6 +119,8 @@ Protected paths:
 - `OUTPUT-LICENSE.md`
 - `CONTRIBUTING.md`
 - `SECURITY.md`
+- `tests/agents-parity.test.sh`
+- `architecture_test.go`
 
 The `guard` pipeline step enforces this list.
 

@@ -45,7 +45,9 @@
       "Edit(./LICENSE)",
       "Edit(./OUTPUT-LICENSE.md)",
       "Edit(./CONTRIBUTING.md)",
-      "Edit(./SECURITY.md)"
+      "Edit(./SECURITY.md)",
+      "Edit(./tests/agents-parity.test.sh)",
+      "Edit(./architecture_test.go)"
     ]
   }
 }
