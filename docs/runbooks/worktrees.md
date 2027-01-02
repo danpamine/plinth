@@ -1,79 +1,64 @@
-# Worktrees with a bare clone
+# Worktrees for parallel agents
 
 Runbook for running several agents at the same time on `danpamine/plinth`,
-each in its own git worktree backed by one bare clone, with no extra full
-clone.
+each in its own git worktree of the same repository. The main flow uses a
+normal clone. An optional section at the end covers a bare clone layout.
 
 ## Layout
 
-Keep the bare repository and its worktrees side by side in one directory:
+Keep the clone and its worktrees side by side in one directory:
 
 ```text
 plinth-workspace/
-  plinth.git/          bare clone (shared objects, refs and config)
+  plinth/              normal clone (shared .git, refs and config)
   plinth-355/          worktree for agent working on issue #355
   plinth-360/          worktree for agent working on issue #360
 ```
 
 Each worktree has its own working tree, index and `HEAD`, while sharing the
-object database, remote-tracking refs and repository config stored under
-`plinth.git/`.
+object database, remote-tracking refs and repository config stored in the
+clone's `.git/` directory.
 
-## Set up from a bare clone
+## Set up from a normal clone
 
-1. Create the workspace directory and clone the repository bare:
+1. Clone the repository and enable the hooks once:
 
    ```bash
    mkdir -p plinth-workspace
    cd plinth-workspace
-   git clone --bare git@github.com:danpamine/plinth.git plinth.git
+   git clone git@github.com:danpamine/plinth.git plinth
+   cd plinth
+   git config core.hooksPath hooks
    ```
 
-2. Configure the fetch refspec so `git fetch origin` creates `origin/main`,
-   and fetch once:
+   Running `make install` inside the clone or any worktree also sets
+   `core.hooksPath` to `hooks` and installs the pinned tools. Because the
+   repository config is shared, setting hooks once covers every worktree.
+
+2. Fetch `origin` and create one worktree per agent from `origin/main`:
 
    ```bash
-   git -C plinth.git config remote.origin.fetch \
-     '+refs/heads/*:refs/remotes/origin/*'
-   git -C plinth.git fetch origin
+   git fetch origin
+   git worktree add --no-track -b <issue>-<slug> ../<dir> origin/main
    ```
 
-   `make install` also sets `remote.origin.fetch` to this value when
-   `origin` exists and has no fetch refspec configured.
-
-3. Enable the repository hooks once per bare repository:
+   For example:
 
    ```bash
-   git -C plinth.git config core.hooksPath hooks
+   git worktree add --no-track -b 355-worktrees ../plinth-355 origin/main
    ```
 
-   `make install` runs this too. Because `plinth.git/config` is shared,
-   setting it once covers every worktree.
-
-4. Create the first agent worktree on a new branch from `origin/main`:
+3. Enter the worktree and install the pinned tools if you have not already:
 
    ```bash
-   git -C plinth.git worktree add --no-track \
-     -b 355-bare-worktrees ../plinth-355 origin/main
-   ```
-
-5. Enter the worktree and run `make install` to install the pinned tools
-   (and confirm hooks and the fetch refspec are set):
-
-   ```bash
-   cd plinth-355
+   cd ../plinth-355
    make install
    ```
 
 ## Daily workflow
 
-- Give each agent its own worktree created with:
-
-  ```bash
-  git -C plinth.git fetch origin
-  git -C plinth.git worktree add --no-track \
-    -b <issue>-<slug> ../plinth-<issue> origin/main
-  ```
+- Give each agent its own worktree created from the clone with
+  `git worktree add --no-track -b <issue>-<slug> ../<dir> origin/main`.
 
 - Do not switch branches inside a worktree that another agent is using.
 
@@ -81,33 +66,61 @@ object database, remote-tracking refs and repository config stored under
   in that branch's worktree (ER-007). The owner reviews and commits them
   signed inside that same worktree.
 
-- After the pull request is merged, remove the worktree and delete the
-  merged local branch if it is no longer needed:
+- After the pull request is merged, remove the worktree from the clone and
+  delete the merged local branch if it is no longer needed:
 
   ```bash
-  git -C plinth.git worktree remove ../plinth-<issue>
-  git -C plinth.git branch -d <issue>-<slug>
+  git worktree remove ../<dir>
+  git branch -d <issue>-<slug>
   ```
 
 ## Known pitfalls
 
-- **No fetch refspec after `git clone --bare`.** A bare clone omits
-  `remote.origin.fetch`, so `git fetch origin` never creates `origin/main`.
-  Branch creation from `origin/main` fails, and the `guard` step fails
-  reporting that `origin/main` is missing. Set `remote.origin.fetch` or
-  run `make install` in a worktree, then run `git fetch origin`.
+These apply to both normal and bare clones:
+
+- **Branch switching collisions.** Switching branches in a shared worktree
+  disrupts the agent working there. Each agent owns one worktree.
+
+- **Same branch in two worktrees.** Git refuses to check out the same
+  branch in two worktrees at once.
+
+- **Tracking `main`.** Always pass `--no-track` when branching from
+  `origin/main` so a plain `git push` cannot target `main`.
+
 - **Shared hooks path.** Keep `core.hooksPath` as the relative value
   `hooks`. Never point it at an absolute path inside one worktree, or
   other worktrees would run the wrong worktree's hooks and scripts.
-- **Branch switching collisions.** Switching branches in a shared worktree
-  disrupts the agent working there. Git also refuses to check out the same
-  branch in two worktrees at once.
+
 - **Uncommitted protected files.** Protected files proposed by an agent
   exist only in the working tree of that agent's worktree. Commit them
   signed from inside that worktree before pushing.
-- **Tracking `main`.** Always pass `--no-track` when branching from
-  `origin/main` so a plain `git push` cannot target `main`.
-- **Agent tool sandboxes.** A tool sandbox may restrict writes outside the
-  worktree folder (for example into the sibling `plinth.git/` directory).
-  Verify branching, committing and pushing in each agent tool before
-  relying on it unattended.
+
+- **Agent tool sandboxes (unverified).** A tool sandbox may restrict writes
+  outside the worktree folder. Because the shared `.git/` directory of the
+  clone lives outside the worktree, branching, committing and pushing from
+  an agent session inside a worktree are not yet verified in all tools.
+
+## Optional: bare clone layout
+
+If you prefer a bare clone instead of a normal clone, keep `plinth.git/`
+next to its worktrees:
+
+```bash
+git clone --bare git@github.com:danpamine/plinth.git plinth.git
+git -C plinth.git config remote.origin.fetch \
+  '+refs/heads/*:refs/remotes/origin/*'
+git -C plinth.git fetch origin
+git -C plinth.git config core.hooksPath hooks
+git -C plinth.git worktree add --no-track \
+  -b <issue>-<slug> ../<dir> origin/main
+```
+
+After the merge, remove the worktree with
+`git -C plinth.git worktree remove ../<dir>`.
+
+**Bare clone pitfall: no fetch refspec.** A bare clone omits
+`remote.origin.fetch`, so `git fetch origin` never creates `origin/main`.
+Branch creation from `origin/main` fails, and the `guard` step fails
+reporting that `origin/main` is missing. Set `remote.origin.fetch` as
+shown above (or run `make install` in a worktree, which sets it when
+`origin` exists and has no fetch refspec), then run `git fetch origin`.
