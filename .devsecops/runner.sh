@@ -111,7 +111,7 @@ register_step() {
 # tree (self-tests filters per file using `# inputs:`).
 register_step 'pre-push ci' self-tests 'Shell self-tests' '' \
   "$SCRIPT_DIR/steps/self-tests.sh"
-register_step 'pre-push ci' go-build 'Go build' '' \
+register_step 'pre-commit ci' go-build 'Go build' '' \
   "$SCRIPT_DIR/steps/go-build.sh" \
   '*.go go.mod go.sum internal/ cmd/'
 register_step 'pre-commit ci' go-format 'Go format' '' \
@@ -131,10 +131,10 @@ register_step 'pre-commit ci' astgrep 'ast-grep' '' \
 register_step 'pre-commit ci' ast-rules-catalog 'AST rules catalog' '' \
   "$SCRIPT_DIR/steps/ast-rules-catalog.sh" \
   'config/ast-grep/rules/ docs/AST-RULES.md'
-register_step 'pre-push ci' go-vet 'Go vet' '' \
+register_step 'pre-commit ci' go-vet 'Go vet' '' \
   "$SCRIPT_DIR/steps/go-vet.sh" \
   '*.go go.mod go.sum internal/ cmd/'
-register_step 'pre-push ci' go-lint 'Go lint' '' \
+register_step 'pre-commit ci' go-lint 'Go lint' '' \
   "$SCRIPT_DIR/steps/go-lint.sh" \
   '*.go go.mod go.sum internal/ cmd/ .golangci.yml *.golangci.* *golangci.* .devsecops/tools.lock'
 register_step 'pre-push ci' go-test 'Go test' '' \
@@ -151,10 +151,10 @@ register_step 'pre-push ci' go-coverage 'Go coverage' '' \
   '*.go go.mod go.sum internal/ cmd/ config/architecture/ *codecov* *coverignore *covignore *testcoverage*'
 register_step 'pre-commit ci' secrets 'Secret scan' '' \
   "$SCRIPT_DIR/steps/secrets.sh"
-register_step 'ci' sbom 'SBOM' '' \
+register_step 'pre-push ci' sbom 'SBOM' '' \
   "$SCRIPT_DIR/steps/sbom.sh" \
   '*.go go.mod go.sum internal/ cmd/ .devsecops/tools.lock'
-register_step 'ci' vulnerability 'Vulnerability' '' \
+register_step 'pre-push ci' vulnerability 'Vulnerability' '' \
   "$SCRIPT_DIR/steps/vulnerability.sh" \
   '*.go go.mod go.sum internal/ cmd/ .devsecops/tools.lock'
 register_step 'pre-push ci' guard 'Guard' '' \

@@ -592,7 +592,10 @@ test_runner_changed_paths_per_mode() {
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" '[ OK ] Markdown lint ('
+  assert_contains "$out" '[SKIP] Go build: no input changed (0s)'
   assert_contains "$out" '[SKIP] Go format: no input changed (0s)'
+  assert_contains "$out" '[SKIP] Go vet: no input changed (0s)'
+  assert_contains "$out" '[SKIP] Go lint: no input changed (0s)'
   assert_nul_contains "$captured" 'README.md'
 
   git -C "$repo" commit -q -m 'update readme'
@@ -603,7 +606,8 @@ test_runner_changed_paths_per_mode() {
   )
   status=$?
   assert_status 0 "$status"
-  assert_contains "$out" '[ OK ] Go build ('
+  assert_contains "$out" '[ OK ] SBOM ('
+  assert_contains "$out" '[ OK ] Vulnerability ('
   [ "$(cat "$captured")" = '<UNSET>' ] ||
     fail "expected unset PIPELINE_CHANGED_FILE without origin/main"
 
@@ -617,7 +621,8 @@ test_runner_changed_paths_per_mode() {
   )
   status=$?
   assert_status 0 "$status"
-  assert_contains "$out" '[SKIP] Go build: no input changed (0s)'
+  assert_contains "$out" '[SKIP] SBOM: no input changed (0s)'
+  assert_contains "$out" '[SKIP] Vulnerability: no input changed (0s)'
   assert_nul_contains "$captured" 'README.md'
   assert_nul_contains "$captured" 'docs-note.txt'
 
@@ -681,8 +686,11 @@ test_runner_special_filenames() {
     )
     status=$?
     assert_status 0 "$status"
+    assert_contains "$out" '[ OK ] Go build ('
     assert_contains "$out" '[ OK ] Go format ('
     assert_contains "$out" '[ OK ] ast-grep ('
+    assert_contains "$out" '[ OK ] Go vet ('
+    assert_contains "$out" '[ OK ] Go lint ('
     assert_contains "$out" '[SKIP] Markdown lint: no input changed (0s)'
     assert_nul_contains "$captured" "$fname"
 
@@ -694,8 +702,9 @@ test_runner_special_filenames() {
     )
     status=$?
     assert_status 0 "$status"
-    assert_contains "$out" '[ OK ] Go build ('
     assert_contains "$out" '[ OK ] Go coverage ('
+    assert_contains "$out" '[ OK ] SBOM ('
+    assert_contains "$out" '[ OK ] Vulnerability ('
     assert_nul_contains "$captured" "$fname"
 
     rm -f "$captured"
@@ -722,7 +731,8 @@ test_runner_special_filenames() {
   )
   status=$?
   assert_status 0 "$status"
-  assert_contains "$out" '[ OK ] Go build ('
+  assert_contains "$out" '[ OK ] SBOM ('
+  assert_contains "$out" '[ OK ] Vulnerability ('
   assert_nul_contains "$captured" $'untracked\tfile.go'
 
   real_git=$(command -v git)
@@ -745,7 +755,8 @@ GITWRAP
   )
   status=$?
   assert_status 0 "$status"
-  assert_contains "$out" '[ OK ] Go build ('
+  assert_contains "$out" '[ OK ] SBOM ('
+  assert_contains "$out" '[ OK ] Vulnerability ('
   [ "$(cat "$captured")" = '<UNSET>' ] ||
     fail "expected unset PIPELINE_CHANGED_FILE when ls-files fails"
 
