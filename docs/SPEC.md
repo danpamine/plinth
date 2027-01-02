@@ -165,18 +165,22 @@ check.
 - **Requirement:** The generated pipeline has the modes `pre-commit`,
   `pre-push` and `ci`. There is no `verify` mode and no `make verify`. A step
   runs in the earliest mode where it can run, and a later local mode does not
-  repeat it. `pre-commit` holds the fast checks of the commit: formatting,
-  Markdown lint, secret scan and ast-grep. `pre-push` holds the heavier checks
-  of what leaves the machine: self-tests, build, lint, tests, coverage,
-  dependency policy and the guard. `ci` runs every step of both modes plus
-  the SBOM, the vulnerability scan and the `tools.lock` verification, because
-  local hooks can be skipped or missing. In `pre-commit`, a step that works on
-  one kind of file is skipped when no staged file is of that kind, in the core
-  pack and in every stack pack; `pre-push` and `ci` never skip for this
-  reason. Separately from that staged-file rule (which `pre-push` and `ci`
-  never apply), a step may also be skipped when none of the paths it declares
-  as inputs changed; `guard` and `secrets` always run. The secret scan in
-  `pre-commit` reads only the staged content.
+  repeat it. `pre-commit` holds the fast checks of the commit: Go build, vet
+  and lint, formatting, Markdown lint, secret scan and ast-grep. `pre-push`
+  holds the heavier checks of what leaves the machine: self-tests, tests,
+  coverage, dependency policy, the SBOM, the vulnerability scan and the guard.
+  `ci` runs every step of both modes plus the `tools.lock` verification,
+  because local hooks can be skipped or missing. In `pre-commit`, a step that
+  works on one kind of file is skipped when no staged file is of that kind,
+  in the core pack and in every stack pack; `pre-push` and `ci` never skip
+  for this reason. Separately from that staged-file rule (which `pre-push`
+  and `ci` never apply), a step may also be skipped when none of the paths it
+  declares as inputs changed; `guard` and `secrets` always run. The secret
+  scan in `pre-commit` reads only the staged content. A finding of any local
+  step, including one that the issue did not introduce (a new advisory on
+  the standard library, for example), is fixed on the branch of the issue and
+  counts as part of delivering it (ER-011); a protected file stays
+  uncommitted for the owner to sign.
 - **Acceptance:** Given a generated project, then `make verify` does not exist
   and the runner rejects a `verify` mode. Given the three modes, then no step
   of `pre-commit` is registered in `pre-push`, and `ci` registers every step.
@@ -695,3 +699,7 @@ moves to the next release.
   `signer` formatting; section 4 sets each lock pack `version` to the version
   of the plinth that generated the project, for embedded and `--packs-dir`
   packs (issue #28, ER-001).
+- 2027-01-02: R-010 moves Go build, vet and lint to `pre-commit`, moves the
+  SBOM and the vulnerability scan to `pre-push`, leaves `tools.lock` in `ci`
+  only, and requires fixing any local step finding on the issue branch
+  (ER-011; issue #290).
