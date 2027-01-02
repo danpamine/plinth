@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Self-tests for bare clones with one git worktree per agent: make install
-# sets remote.origin.fetch only when missing, git fetch origin creates
-# origin/main, hooks run against each worktree, and guard resolves its base
-# or explains how to create origin/main.
+# Self-tests for normal and bare clones with one git worktree per agent:
+# normal clones resolve origin/main and run hooks/guard without make install;
+# bare clones get remote.origin.fetch from make install only when missing,
+# git fetch origin creates origin/main, hooks run against each worktree, and
+# guard resolves its base or explains how to create origin/main.
 set -u -o pipefail
 LC_ALL=C
 export LC_ALL
@@ -109,6 +110,79 @@ printf '# Rules\n' > "$origin/AGENTS.md" || exit 1
 git -C "$origin" add -A || exit 1
 git -C "$origin" commit -q -m 'chore(docs): initial fixture' || exit 1
 origin_main=$(git -C "$origin" rev-parse main) || exit 1
+
+normal=$tmp/normal
+git clone -q "$origin" "$normal" || exit 1
+git -C "$normal" config core.hooksPath hooks || exit 1
+
+nwt1=$tmp/nwt-1
+nwt2=$tmp/nwt-2
+git -C "$normal" worktree add -q --no-track -b normal-1 "$nwt1" origin/main \
+  || exit 1
+git -C "$normal" worktree add -q --no-track -b normal-2 "$nwt2" origin/main \
+  || exit 1
+for wt in "$nwt1" "$nwt2"; do
+  git -C "$wt" config user.email test@example.com || exit 1
+  git -C "$wt" config user.name Test || exit 1
+done
+
+for pair in "nwt1:$nwt1" "nwt2:$nwt2"; do
+  name=${pair%%:*}
+  wt=${pair#*:}
+  check "$name resolves origin/main without make install" \
+    "$(git -C "$wt" rev-parse --verify origin/main 2>/dev/null || true)" \
+    "$origin_main"
+done
+
+nlog1=$tmp/nwt1.hooks.log
+nlog2=$tmp/nwt2.hooks.log
+printf 'update in nwt1\n' >> "$nwt1/README.md" || exit 1
+git -C "$nwt1" add README.md || exit 1
+FIXTURE_LOG="$nlog1" git -C "$nwt1" commit -q -m 'docs(docs): update readme' \
+  >"$tmp/nwt1.commit.log" 2>&1
+check 'commit in nwt1 succeeds' "$?" '0'
+assert_contains 'pre-commit ran in nwt1' "$(cat "$nlog1" 2>/dev/null || true)" \
+  "mode=pre-commit pwd=$nwt1 root=$nwt1"
+
+printf 'unsigned edit\n' >> "$nwt2/AGENTS.md" || exit 1
+git -C "$nwt2" add AGENTS.md || exit 1
+FIXTURE_LOG="$nlog2" git -C "$nwt2" commit -q -m 'docs(agents): edit rules' \
+  >"$tmp/nwt2.commit.log" 2>&1
+check 'commit in nwt2 completes (post-commit warns only)' "$?" '0'
+assert_contains 'pre-commit ran in nwt2' "$(cat "$nlog2" 2>/dev/null || true)" \
+  "mode=pre-commit pwd=$nwt2 root=$nwt2"
+assert_contains 'post-commit warns on unsigned protected edit in nwt2' \
+  "$(cat "$tmp/nwt2.commit.log")" '[FAIL] post-commit:'
+
+nwt1_guard=$(PROJECT_ROOT="$nwt1" bash "$guard_step" 2>&1)
+check 'guard passes for clean nwt1 against origin/main' "$?" '0'
+assert_contains 'guard reports protected changes are signed in nwt1' \
+  "$nwt1_guard" 'protected changes are signed'
+
+nwt2_guard=$(PROJECT_ROOT="$nwt2" bash "$guard_step" 2>&1)
+nwt2_guard_rc=$?
+check_failure 'guard fails for unsigned protected edit in nwt2' "$nwt2_guard_rc"
+assert_contains 'guard names AGENTS.md in nwt2' "$nwt2_guard" 'AGENTS.md'
+
+FIXTURE_LOG="$nlog1" git -C "$nwt1" push -q origin HEAD:refs/heads/normal-1 \
+  >"$tmp/nwt1.push.log" 2>&1
+check 'pre-push allows clean push from nwt1' "$?" '0'
+assert_contains 'pre-push ran in nwt1' "$(cat "$nlog1" 2>/dev/null || true)" \
+  "mode=pre-push pwd=$nwt1 root=$nwt1"
+
+FIXTURE_LOG="$nlog2" git -C "$nwt2" push -q origin HEAD:refs/heads/normal-2 \
+  >"$tmp/nwt2.push.log" 2>&1
+nwt2_push_rc=$?
+check_failure 'pre-push blocks unsigned protected push from nwt2' "$nwt2_push_rc"
+assert_contains 'pre-push ran in nwt2' "$(cat "$nlog2" 2>/dev/null || true)" \
+  "mode=pre-push pwd=$nwt2 root=$nwt2"
+assert_contains 'pre-push in nwt2 reports guard failure' \
+  "$(cat "$tmp/nwt2.push.log")" 'unsigned or untrusted'
+
+check 'nwt1 stayed on normal-1' \
+  "$(git -C "$nwt1" symbolic-ref --short HEAD)" 'normal-1'
+check 'nwt2 stayed on normal-2' \
+  "$(git -C "$nwt2" symbolic-ref --short HEAD)" 'normal-2'
 
 bare=$tmp/repo.git
 git clone -q --bare "$origin" "$bare" || exit 1
