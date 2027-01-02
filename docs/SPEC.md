@@ -204,10 +204,17 @@ check.
   run in `pre-commit`: it runs in `pre-push` and `ci`. A `post-commit` hook
   also runs it on the new commit and reports the failure at once, so a bad
   commit is found before more commits pile on top of it. Git ignores the exit
-  status of `post-commit`, so that hook warns and never blocks.
+  status of `post-commit`, so that hook warns and never blocks. When
+  `GUARD_BASE` is unset, the guard resolves its base from
+  `origin/$GITHUB_BASE_REF` (when `GITHUB_BASE_REF` is set), then
+  `@{upstream}`, then `origin/main`. When no base resolves, it fails naming
+  `origin/main` and explaining how to configure `remote.origin.fetch` and
+  fetch `origin`.
 - **Acceptance:** Given an unsigned commit touching a protected file, then
   `pre-push` and `ci` fail, and the `post-commit` hook prints the failure
-  right after the commit.
+  right after the commit. Given a repository where no guard base resolves,
+  then the `guard` step fails with a message that names `origin/main` and
+  tells how to create it.
 
 ### R-013 — Signer key
 
@@ -703,3 +710,6 @@ moves to the next release.
   SBOM and the vulnerability scan to `pre-push`, leaves `tools.lock` in `ci`
   only, and requires fixing any local step finding on the issue branch
   (ER-011; issue #290).
+- 2027-01-02: R-012 records guard base resolution and the missing
+  `origin/main` failure message for bare clones with worktrees (ER-001;
+  issue #355).
