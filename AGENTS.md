@@ -23,8 +23,8 @@ by id.
 3. Start a branch from the remote main, never from a stale local copy:
    `git fetch origin`, then
    `git switch --no-track -c <issue>-<slug> origin/main`, for example
-   `5-commit-msg-hook`. In a bare clone, use one worktree per agent and create
-   it from the bare repository with
+   `5-commit-msg-hook`. When running multiple agents, give each agent its own
+   worktree of the same repository (normal or bare clone) with
    `git worktree add --no-track -b <issue>-<slug> <path> origin/main`. Do not
    switch branches in a worktree that another agent uses. See
    `docs/runbooks/worktrees.md`. The `--no-track` keeps a plain `git push`
@@ -76,7 +76,7 @@ by id.
   `Claude-Session` or any other trailer, even when a tool does it by default.
 - Enable the repository hooks once per repository (shared across worktrees):
   `git config core.hooksPath hooks`.
-- In a bare-clone worktree layout, remove the worktree after the merge with
+- When using worktrees, remove the worktree after the merge with
   `git worktree remove <path>`.
 - Before pushing, check the last commits with `git log --format=%B`.
 - Push the branch once, at the end of the task: `git push -u origin HEAD`.
