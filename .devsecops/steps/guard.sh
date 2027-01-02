@@ -58,7 +58,10 @@ if [[ -z $base ]]; then
   elif git rev-parse --verify --quiet origin/main >/dev/null; then
     base=origin/main
   else
-    fail 'cannot determine the guard base; set GUARD_BASE'
+    msg='cannot determine the guard base: origin/main is missing; run '
+    msg+='git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*" '
+    msg+='and git fetch origin, or set GUARD_BASE'
+    fail "$msg"
   fi
 fi
 base_commit=$(git rev-parse --verify "$base^{commit}" 2>/dev/null) ||

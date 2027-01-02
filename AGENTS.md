@@ -23,8 +23,12 @@ by id.
 3. Start a branch from the remote main, never from a stale local copy:
    `git fetch origin`, then
    `git switch --no-track -c <issue>-<slug> origin/main`, for example
-   `5-commit-msg-hook`. The `--no-track` keeps a plain `git push` from
-   targeting `main`. Never commit on `main`.
+   `5-commit-msg-hook`. When running multiple agents, give each agent its own
+   worktree of the same repository (normal or bare clone) with
+   `git worktree add --no-track -b <issue>-<slug> <path> origin/main`. Do not
+   switch branches in a worktree that another agent uses. See
+   `docs/runbooks/worktrees.md`. The `--no-track` keeps a plain `git push`
+   from targeting `main`. Never commit on `main`.
 4. Write the tests of its Verification section first, then the least code
    that makes them pass.
 5. Do not touch anything listed under Out of scope. Do not start another
@@ -70,7 +74,10 @@ by id.
   The scope comes from `config/commit-scopes.txt`.
 - Summary line only: no body and no trailers. Never add `Co-Authored-By`,
   `Claude-Session` or any other trailer, even when a tool does it by default.
-- Enable the repository hooks once per clone: `git config core.hooksPath hooks`.
+- Enable the repository hooks once per repository (shared across worktrees):
+  `git config core.hooksPath hooks`.
+- When using worktrees, remove the worktree after the merge with
+  `git worktree remove <path>`.
 - Before pushing, check the last commits with `git log --format=%B`.
 - Push the branch once, at the end of the task: `git push -u origin HEAD`.
   Then open a pull request into `main`:
@@ -101,7 +108,8 @@ Example: `feat(cli): add new command`
 A protected file changes only in a commit signed by the owner. The agent may
 write the proposed content in the working tree of its branch, but never
 stages or commits it. Stop there and report the paths and a suggested commit
-message. The owner reviews, commits it signed on the same branch and pushes.
+message. The owner reviews, commits it signed on the same branch (inside the
+worktree of that branch when using worktrees) and pushes.
 
 Protected paths:
 
