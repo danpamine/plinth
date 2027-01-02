@@ -129,6 +129,8 @@ its Dockerfile. plinth ships a binary and no image.
   the hash of the binary only (#115, #171). A toolchain bump changes the
   hash. Vacant checked that such builds are reproducible.
 - The vulnerability database is read from the network, in `ci` only.
+  Amended 2027-01-02: since R-010 (issue #290) the scan also runs in
+  `pre-push`, so the database is read from the network in `pre-push` and `ci`.
 - A manifest of another ecosystem would need a new decision.
 
 ## Coverage
