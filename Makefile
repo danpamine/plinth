@@ -15,6 +15,10 @@ install: ## Configure git hooks and install the pinned tools
 		exit 1; \
 	fi
 	git config core.hooksPath hooks
+	@if git remote get-url origin >/dev/null 2>&1 && \
+		! git config --get-all remote.origin.fetch >/dev/null 2>&1; then \
+		git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'; \
+	fi
 	@if ! .devsecops/install-tools.sh; then \
 		printf 'install: the git hooks need these tools; run make install again\n' >&2; \
 		exit 1; \

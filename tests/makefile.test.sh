@@ -176,6 +176,8 @@ if [[ -f $makefile ]]; then
     'git rev-parse --is-inside-work-tree'
   assert_contains 'install configures hooksPath' "$install_n" \
     'git config core.hooksPath hooks'
+  assert_contains 'install configures fetch refspec when missing' "$install_n" \
+    'remote.origin.fetch'
   assert_contains 'install runs install-tools.sh' "$install_n" \
     '.devsecops/install-tools.sh'
   assert_contains 'install mentions hooks and retry on failure' "$install_n" \
